@@ -24,7 +24,7 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
         display: 'flex',
         flexDirection: 'column',
         gap: '8px',
-        zIndex: 9999,
+        zIndex: 10050,
         maxWidth: '360px',
         pointerEvents: 'none'
       }}

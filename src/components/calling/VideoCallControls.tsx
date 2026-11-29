@@ -17,6 +17,7 @@ interface VideoCallControlsProps {
   isScreenSharing: boolean;
   isFullscreen: boolean;
   hasMultipleCameras?: boolean;
+  canScreenShare?: boolean;
   onToggleMute: () => void;
   onToggleVideo: () => void;
   onToggleScreenShare: () => void;
@@ -31,6 +32,7 @@ export const VideoCallControls: React.FC<VideoCallControlsProps> = ({
   isScreenSharing,
   isFullscreen,
   hasMultipleCameras = false,
+  canScreenShare = true,
   onToggleMute,
   onToggleVideo,
   onToggleScreenShare,
@@ -122,27 +124,29 @@ export const VideoCallControls: React.FC<VideoCallControlsProps> = ({
         </button>
       )}
 
-      {/* Screen Sharing Toggle */}
-      <button
-        type="button"
-        onClick={onToggleScreenShare}
-        style={{
-          width: '48px',
-          height: '48px',
-          borderRadius: '50%',
-          background: isScreenSharing ? 'var(--accent-primary, #6366f1)' : 'rgba(255, 255, 255, 0.15)',
-          color: '#ffffff',
-          border: 'none',
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          transition: 'all 0.15s ease'
-        }}
-        title={isScreenSharing ? 'Stop Screen Sharing' : 'Share Screen'}
-      >
-        <ScreenShare size={22} />
-      </button>
+      {/* Screen Sharing Toggle (hidden when browser lacks getDisplayMedia, e.g. mobile) */}
+      {canScreenShare && (
+        <button
+          type="button"
+          onClick={onToggleScreenShare}
+          style={{
+            width: '48px',
+            height: '48px',
+            borderRadius: '50%',
+            background: isScreenSharing ? 'var(--accent-primary, #6366f1)' : 'rgba(255, 255, 255, 0.15)',
+            color: '#ffffff',
+            border: 'none',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transition: 'all 0.15s ease'
+          }}
+          title={isScreenSharing ? 'Stop Screen Sharing' : 'Share Screen'}
+        >
+          <ScreenShare size={22} />
+        </button>
+      )}
 
       {/* Fullscreen Toggle */}
       <button

@@ -307,6 +307,10 @@ function s3XhrError(operation: 'PUT' | 'POST', xhr: XMLHttpRequest): Error {
  * Fetch a valid signed GET download URL from API Gateway.
  * Upload (PutObject) URLs are rejected — opening them returns S3 AccessDenied.
  */
+// Session-level cache for endpoints that failed with a network/CORS error so we don't spam them
+const unreachableEndpoints = new Set<string>();
+const inFlightDownloadRequests = new Map<string, Promise<string>>();
+
 export async function getPresignedDownloadUrl(
   keyOrUrl: string,
   roomId: string = 'campus-central',
@@ -329,91 +333,105 @@ export async function getPresignedDownloadUrl(
   }
   downloadUrlCache.delete(cleanKey);
 
-  // Ensure Firebase Auth has finished resolving initial state
-  await ensureAuthReady();
-  const user = auth.currentUser;
-  let idToken = '';
-  if (user) {
-    try {
-      idToken = await user.getIdToken(forceRefresh);
-    } catch {
+  const existingRequest = inFlightDownloadRequests.get(cleanKey);
+  if (existingRequest && !forceRefresh) {
+    return existingRequest;
+  }
+
+  const requestPromise = (async (): Promise<string> => {
+    // Ensure Firebase Auth has finished resolving initial state
+    await ensureAuthReady();
+    const user = auth.currentUser;
+    let idToken = '';
+    if (user) {
       try {
-        idToken = await user.getIdToken();
+        idToken = await user.getIdToken(forceRefresh);
       } catch {
-        // unsigned request still attempted; API may allow it
+        try {
+          idToken = await user.getIdToken();
+        } catch {
+          // unsigned request still attempted; API may allow it
+        }
       }
     }
-  }
 
-  const fileName = attachmentDetails?.fileName || cleanKey.split('/').pop() || 'file';
-  const payload = {
-    action: 'download',
-    key: cleanKey,
-    roomId,
-    messageId,
-    contentType: attachmentDetails?.mimeType || contentTypeForKey(cleanKey),
-    fileName,
-    disposition: 'inline'
-  };
+    const fileName = attachmentDetails?.fileName || cleanKey.split('/').pop() || 'file';
+    const payload = {
+      action: 'download',
+      key: cleanKey,
+      roomId,
+      messageId,
+      contentType: attachmentDetails?.mimeType || contentTypeForKey(cleanKey),
+      fileName,
+      disposition: 'inline'
+    };
 
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (idToken && (configuredMediaApi || isLocalhost)) {
+      headers.Authorization = `Bearer ${idToken}`;
+    }
 
-  // Candidate routes: configured API_BASE_URL, dedicated /download-url, /upload-url, and local /api/media proxy
-  const candidateEndpoints = Array.from(new Set([
-    `${API_BASE_URL}/download-url`,
-    `${API_BASE_URL}/upload-url`,
-    '/api/media/download-url',
-    '/api/media/upload-url'
-  ]));
+    // Candidate routes: /upload-url handles both upload & action:'download'; only probe /download-url when custom VITE_MEDIA_API_URL is set
+    const candidateEndpoints = Array.from(new Set([
+      ...(configuredMediaApi ? [`${API_BASE_URL}/download-url`] : []),
+      `${API_BASE_URL}/upload-url`,
+      ...(isLocalhost ? ['/api/media/download-url', '/api/media/upload-url'] : [])
+    ])).filter((endpoint) => !unreachableEndpoints.has(endpoint));
 
-  for (const endpoint of candidateEndpoints) {
+    for (const endpoint of candidateEndpoints) {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          continue;
+        }
+        const data = await readApiPayload(res);
+        const downloadUrl = pickGetObjectUrl(data);
+        if (!downloadUrl) {
+          continue;
+        }
+        const expiresInSec = typeof data.expiresIn === 'number' ? data.expiresIn : 900;
+        downloadUrlCache.set(cleanKey, {
+          url: downloadUrl,
+          expiresAt: Date.now() + expiresInSec * 1000
+        });
+        return downloadUrl;
+      } catch {
+        // Remember CORS/network failures so subsequent attachments skip this endpoint immediately
+        unreachableEndpoints.add(endpoint);
+      }
+    }
+
+    // Cloud Function fallback: handles CORS and authenticated token exchange directly
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) {
-        continue;
+      const getMediaFn = httpsCallable<typeof payload, { downloadUrl?: string; expiresIn?: number }>(
+        functions,
+        'getMediaDownloadUrl'
+      );
+      const result = await getMediaFn(payload);
+      if (result?.data?.downloadUrl && isOpenableS3Url(result.data.downloadUrl)) {
+        const downloadUrl = result.data.downloadUrl;
+        const expiresInSec = typeof result.data.expiresIn === 'number' ? result.data.expiresIn : 900;
+        downloadUrlCache.set(cleanKey, {
+          url: downloadUrl,
+          expiresAt: Date.now() + expiresInSec * 1000
+        });
+        return downloadUrl;
       }
-      const data = await readApiPayload(res);
-      const downloadUrl = pickGetObjectUrl(data);
-      if (!downloadUrl) {
-        continue;
-      }
-      const expiresInSec = typeof data.expiresIn === 'number' ? data.expiresIn : 900;
-      downloadUrlCache.set(cleanKey, {
-        url: downloadUrl,
-        expiresAt: Date.now() + expiresInSec * 1000
-      });
-      return downloadUrl;
-    } catch {
-      // try next candidate endpoint
+    } catch (fnErr) {
+      console.warn('[DownloadUrl] Cloud Function fallback attempt:', fnErr);
     }
-  }
 
-  // Cloud Function fallback: handles CORS and authenticated token exchange directly
-  try {
-    const getMediaFn = httpsCallable<typeof payload, { downloadUrl?: string; expiresIn?: number }>(
-      functions,
-      'getMediaDownloadUrl'
-    );
-    const result = await getMediaFn(payload);
-    if (result?.data?.downloadUrl && isOpenableS3Url(result.data.downloadUrl)) {
-      const downloadUrl = result.data.downloadUrl;
-      const expiresInSec = typeof result.data.expiresIn === 'number' ? result.data.expiresIn : 900;
-      downloadUrlCache.set(cleanKey, {
-        url: downloadUrl,
-        expiresAt: Date.now() + expiresInSec * 1000
-      });
-      return downloadUrl;
-    }
-  } catch (fnErr) {
-    console.warn('[DownloadUrl] Cloud Function fallback attempt:', fnErr);
-  }
+    return '';
+  })().finally(() => {
+    inFlightDownloadRequests.delete(cleanKey);
+  });
 
-  return '';
+  inFlightDownloadRequests.set(cleanKey, requestPromise);
+  return requestPromise;
 }
 
 /**
@@ -445,8 +463,8 @@ export async function uploadToS3(
   try {
     const uploadEndpoints = Array.from(new Set([
       `${API_BASE_URL}/upload-url`,
-      '/api/media/upload-url'
-    ]));
+      ...(isLocalhost ? ['/api/media/upload-url'] : [])
+    ])).filter((endpoint) => !unreachableEndpoints.has(endpoint));
 
     let initRes: Response | null = null;
     let initData: Record<string, unknown> = {};
@@ -463,7 +481,7 @@ export async function uploadToS3(
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(idToken ? { 'Authorization': `Bearer ${idToken}` } : {})
+            ...(idToken && (configuredMediaApi || isLocalhost) ? { 'Authorization': `Bearer ${idToken}` } : {})
           },
           body: JSON.stringify(uploadPayload)
         });
@@ -473,7 +491,7 @@ export async function uploadToS3(
           break;
         }
       } catch {
-        // try next endpoint
+        unreachableEndpoints.add(endpoint);
       }
     }
 

@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChatMessage, ChatUser } from '../../types/chat.types';
 import { MessageBubble } from './MessageBubble';
@@ -8,6 +8,9 @@ interface VirtualizedMessageListProps {
   messages: ChatMessage[];
   currentUser: ChatUser | null;
   initialLoading: boolean;
+  hasMoreMessages?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlder?: () => void;
   jumpToMessageId?: string | null;
   onJumpMessageComplete?: () => void;
   onRetry: (clientTempId: string) => void;
@@ -22,6 +25,9 @@ export const VirtualizedMessageList: React.FC<VirtualizedMessageListProps> = ({
   messages,
   currentUser,
   initialLoading,
+  hasMoreMessages = false,
+  loadingOlder = false,
+  onLoadOlder,
   jumpToMessageId,
   onJumpMessageComplete,
   onRetry,
@@ -33,6 +39,8 @@ export const VirtualizedMessageList: React.FC<VirtualizedMessageListProps> = ({
 }) => {
   const parentRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef<boolean>(true);
+  const prevFirstMessageIdRef = useRef<string | null>(null);
+  const prevScrollHeightRef = useRef<number>(0);
 
   // Virtualizer for handling up to 10,000+ messages smoothly
   const rowVirtualizer = useVirtualizer({
@@ -46,13 +54,39 @@ export const VirtualizedMessageList: React.FC<VirtualizedMessageListProps> = ({
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
-  // Track if user is near bottom of scroll container
+  // Track if user is near bottom or top of scroll container
   const handleScroll = useCallback(() => {
     if (!parentRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = parentRef.current;
     // User is within 150px of bottom
     isNearBottomRef.current = scrollHeight - scrollTop - clientHeight < 150;
-  }, []);
+    if (scrollTop < 120 && hasMoreMessages && !loadingOlder && onLoadOlder) {
+      prevScrollHeightRef.current = scrollHeight;
+      onLoadOlder();
+    }
+  }, [hasMoreMessages, loadingOlder, onLoadOlder]);
+
+  // Preserve scroll position when older messages are prepended
+  useLayoutEffect(() => {
+    const firstId = messages[0]?.id ?? null;
+    const prevFirstId = prevFirstMessageIdRef.current;
+    const el = parentRef.current;
+    if (
+      el
+      && prevFirstId
+      && firstId
+      && firstId !== prevFirstId
+      && prevScrollHeightRef.current > 0
+      && !isNearBottomRef.current
+    ) {
+      const delta = el.scrollHeight - prevScrollHeightRef.current;
+      if (delta > 0) {
+        el.scrollTop += delta;
+      }
+      prevScrollHeightRef.current = 0;
+    }
+    prevFirstMessageIdRef.current = firstId;
+  }, [messages]);
 
   // Auto-scroll to bottom on new messages if already near bottom
   useEffect(() => {
@@ -164,6 +198,38 @@ export const VirtualizedMessageList: React.FC<VirtualizedMessageListProps> = ({
       className="messages-viewport"
       onScroll={handleScroll}
     >
+      {(hasMoreMessages || loadingOlder) && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            padding: '8px 0 12px 0'
+          }}
+        >
+          <button
+            type="button"
+            disabled={loadingOlder}
+            onClick={() => {
+              if (parentRef.current) {
+                prevScrollHeightRef.current = parentRef.current.scrollHeight;
+              }
+              onLoadOlder?.();
+            }}
+            style={{
+              background: 'var(--bg-secondary, rgba(255,255,255,0.08))',
+              border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+              color: 'var(--text-secondary, #9ca3af)',
+              borderRadius: '999px',
+              padding: '5px 14px',
+              fontSize: '12px',
+              fontWeight: 500,
+              cursor: loadingOlder ? 'default' : 'pointer'
+            }}
+          >
+            {loadingOlder ? 'Loading older messages...' : 'Load older messages'}
+          </button>
+        </div>
+      )}
       <div
         style={{
           height: `${rowVirtualizer.getTotalSize()}px`,

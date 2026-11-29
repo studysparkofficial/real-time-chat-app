@@ -1,5 +1,5 @@
-import { addDoc, collection, db, doc, getDocs, onSnapshot, writeBatch } from './firebase';
-import { CallSession, CallType, WebRtcSessionDescription } from '../types/chat.types';
+import { addDoc, collection, db, doc, getDocs, onSnapshot, updateDoc, writeBatch } from './firebase';
+import { CallRenegotiation, CallSession, CallType, WebRtcSessionDescription } from '../types/chat.types';
 import { callSignalingService } from './callSignalingService';
 
 export type PeerConnectionState = RTCPeerConnectionState;
@@ -14,6 +14,7 @@ interface ActivePeer {
   peerConnection: RTCPeerConnection;
   localStream: MediaStream;
   remoteStream: MediaStream;
+  videoSender: RTCRtpSender | null;
   role: 'caller' | 'callee';
   callbacks: WebRtcCallCallbacks;
   localCandidatesReady: boolean;
@@ -23,21 +24,56 @@ interface ActivePeer {
   remoteDescriptionPromise: Promise<void> | null;
   unsubscribeCandidates: (() => void) | null;
   unsubscribeCall: (() => void) | null;
+  lastRenegotiationOfferId: string | null;
+  lastRenegotiationAnswerId: string | null;
+  lastIceRestartAt: number;
+  iceRestartTimer: number | null;
 }
 
 function rtcConfiguration(): RTCConfiguration {
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
+  if (env?.VITE_WEBRTC_ICE_SERVERS_JSON) {
+    try {
+      const parsed = JSON.parse(env.VITE_WEBRTC_ICE_SERVERS_JSON) as RTCIceServer[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return {
+          iceServers: parsed,
+          iceCandidatePoolSize: 10,
+          bundlePolicy: 'max-bundle'
+        };
+      }
+    } catch (error) {
+      console.warn('[WebRTC] Invalid VITE_WEBRTC_ICE_SERVERS_JSON, falling back to STUN/TURN env vars:', error);
+    }
+  }
+
   const configuredStun = env?.VITE_WEBRTC_STUN_URLS
     ?.split(',')
     .map((url) => url.trim())
     .filter(Boolean);
 
+  const iceServers: RTCIceServer[] = [{
+    urls: configuredStun?.length
+      ? configuredStun
+      : ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']
+  }];
+
+  const configuredTurn = env?.VITE_WEBRTC_TURN_URLS
+    ?.split(',')
+    .map((url) => url.trim())
+    .filter(Boolean);
+
+  if (configuredTurn?.length) {
+    iceServers.push({
+      urls: configuredTurn,
+      ...(env?.VITE_WEBRTC_TURN_USERNAME ? { username: env.VITE_WEBRTC_TURN_USERNAME } : {}),
+      ...(env?.VITE_WEBRTC_TURN_CREDENTIAL ? { credential: env.VITE_WEBRTC_TURN_CREDENTIAL } : {})
+    });
+  }
+
   return {
-    iceServers: [{
-      urls: configuredStun?.length
-        ? configuredStun
-        : ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']
-    }],
+    iceServers,
+    iceCandidatePoolSize: 10,
     bundlePolicy: 'max-bundle'
   };
 }
@@ -59,6 +95,35 @@ function cleanCandidate(candidate: RTCIceCandidate): RTCIceCandidateInit {
 class WebRtcCallService {
   private peers = new Map<string, ActivePeer>();
   private cancelledCalls = new Set<string>();
+  private networkListenersAttached = false;
+
+  private handleNetworkChange = () => {
+    for (const [callId, peer] of this.peers.entries()) {
+      if (peer.peerConnection.remoteDescription && peer.peerConnection.connectionState !== 'closed') {
+        void this.renegotiate(callId, { iceRestart: true });
+      }
+    }
+  };
+
+  private attachNetworkListeners(): void {
+    if (this.networkListenersAttached || typeof window === 'undefined') return;
+    this.networkListenersAttached = true;
+    window.addEventListener('online', this.handleNetworkChange);
+    const nav = navigator as Navigator & {
+      connection?: EventTarget & { addEventListener?: (type: string, listener: EventListener) => void; removeEventListener?: (type: string, listener: EventListener) => void };
+    };
+    nav.connection?.addEventListener?.('change', this.handleNetworkChange);
+  }
+
+  private detachNetworkListeners(): void {
+    if (!this.networkListenersAttached || typeof window === 'undefined' || this.peers.size > 0) return;
+    this.networkListenersAttached = false;
+    window.removeEventListener('online', this.handleNetworkChange);
+    const nav = navigator as Navigator & {
+      connection?: EventTarget & { removeEventListener?: (type: string, listener: EventListener) => void };
+    };
+    nav.connection?.removeEventListener?.('change', this.handleNetworkChange);
+  }
 
   private assertCallIsActive(callId: string): void {
     if (this.cancelledCalls.has(callId)) {
@@ -95,6 +160,7 @@ class WebRtcCallService {
       peerConnection,
       localStream,
       remoteStream: new MediaStream(),
+      videoSender: null,
       role,
       callbacks,
       localCandidatesReady: false,
@@ -103,11 +169,21 @@ class WebRtcCallService {
       seenRemoteCandidates: new Set(),
       remoteDescriptionPromise: null,
       unsubscribeCandidates: null,
-      unsubscribeCall: null
+      unsubscribeCall: null,
+      lastRenegotiationOfferId: null,
+      lastRenegotiationAnswerId: null,
+      lastIceRestartAt: 0,
+      iceRestartTimer: null
     };
     this.peers.set(callId, activePeer);
+    this.attachNetworkListeners();
 
-    localStream.getTracks().forEach((track) => peerConnection.addTrack(track, localStream));
+    localStream.getTracks().forEach((track) => {
+      const sender = peerConnection.addTrack(track, localStream);
+      if (track.kind === 'video') {
+        activePeer.videoSender = sender;
+      }
+    });
     callbacks.onLocalStream?.(localStream);
     callbacks.onRemoteStream?.(activePeer.remoteStream);
 
@@ -126,6 +202,33 @@ class WebRtcCallService {
         return;
       }
       void this.publishCandidate(callId, role, candidate);
+    };
+
+    peerConnection.oniceconnectionstatechange = () => {
+      const state = peerConnection.iceConnectionState;
+      if (state === 'connected' || state === 'completed') {
+        if (activePeer.iceRestartTimer !== null) {
+          window.clearTimeout(activePeer.iceRestartTimer);
+          activePeer.iceRestartTimer = null;
+        }
+        return;
+      }
+
+      if (!peerConnection.remoteDescription) return;
+
+      if (state === 'failed') {
+        void this.renegotiate(callId, { iceRestart: true });
+      } else if (state === 'disconnected' && activePeer.iceRestartTimer === null) {
+        activePeer.iceRestartTimer = window.setTimeout(() => {
+          activePeer.iceRestartTimer = null;
+          if (
+            this.peers.get(callId) === activePeer
+            && (peerConnection.iceConnectionState === 'disconnected' || peerConnection.iceConnectionState === 'failed')
+          ) {
+            void this.renegotiate(callId, { iceRestart: true });
+          }
+        }, 1500);
+      }
     };
 
     peerConnection.onconnectionstatechange = () => {
@@ -235,14 +338,7 @@ class WebRtcCallService {
       }
       this.markLocalCandidatesReady(session.id, peer);
       this.listenForRemoteCandidates(session.id, peer);
-      peer.unsubscribeCall = onSnapshot(doc(db, 'calls', session.id), (snapshot) => {
-        const answer = snapshot.data()?.answer as WebRtcSessionDescription | undefined;
-        if (answer && !peer.peerConnection.remoteDescription) {
-          void this.setRemoteDescription(peer, answer).catch((error) => {
-            console.warn('[WebRTC] Could not apply call answer:', error);
-          });
-        }
-      }, (error) => console.warn('[WebRTC] Call answer listener failed:', error));
+      this.listenForCallUpdates(session.id, peer);
       return { localStream: peer.localStream, remoteStream: peer.remoteStream };
     } catch (error) {
       if (this.cancelledCalls.has(session.id)) {
@@ -278,6 +374,7 @@ class WebRtcCallService {
       });
       this.assertCallIsActive(session.id);
       this.markLocalCandidatesReady(session.id, peer);
+      this.listenForCallUpdates(session.id, peer);
       return { localStream: peer.localStream, remoteStream: peer.remoteStream };
     } catch (error) {
       if (this.cancelledCalls.has(session.id)) {
@@ -291,12 +388,118 @@ class WebRtcCallService {
     }
   }
 
-  async replaceVideoTrack(callId: string, track: MediaStreamTrack): Promise<void> {
+  private listenForCallUpdates(callId: string, peer: ActivePeer): void {
+    peer.unsubscribeCall = onSnapshot(
+      doc(db, 'calls', callId),
+      (snapshot) => {
+        const data = snapshot.data() as Partial<CallSession> | undefined;
+        if (!data) return;
+
+        if (peer.role === 'caller' && data.answer && !peer.peerConnection.remoteDescription) {
+          void this.setRemoteDescription(peer, data.answer).catch((error) => {
+            console.warn('[WebRTC] Could not apply call answer:', error);
+          });
+        }
+
+        const renegotiation = data.renegotiation;
+        if (!renegotiation) return;
+
+        if (
+          renegotiation.by !== peer.role
+          && renegotiation.offer
+          && !renegotiation.answer
+          && renegotiation.id !== peer.lastRenegotiationOfferId
+        ) {
+          peer.lastRenegotiationOfferId = renegotiation.id;
+          void this.handleRenegotiationOffer(callId, peer, renegotiation).catch((error) => {
+            console.warn('[WebRTC] Could not handle renegotiation offer:', error);
+          });
+        } else if (
+          renegotiation.by === peer.role
+          && renegotiation.answer
+          && renegotiation.id !== peer.lastRenegotiationAnswerId
+        ) {
+          peer.lastRenegotiationAnswerId = renegotiation.id;
+          void peer.peerConnection.setRemoteDescription(renegotiation.answer).catch((error) => {
+            console.warn('[WebRTC] Could not apply renegotiation answer:', error);
+          });
+        }
+      },
+      (error) => console.warn('[WebRTC] Call signaling listener failed:', error)
+    );
+  }
+
+  private async handleRenegotiationOffer(
+    callId: string,
+    peer: ActivePeer,
+    renegotiation: CallRenegotiation
+  ): Promise<void> {
+    const pc = peer.peerConnection;
+    if (pc.signalingState !== 'stable') {
+      if (peer.role === 'caller') return;
+      await pc.setLocalDescription({ type: 'rollback' });
+    }
+    await pc.setRemoteDescription(renegotiation.offer);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await updateDoc(doc(db, 'calls', callId), {
+      'renegotiation.answer': {
+        type: 'answer',
+        sdp: answer.sdp || ''
+      }
+    });
+  }
+
+  async renegotiate(callId: string, options?: { iceRestart?: boolean }): Promise<void> {
+    const peer = this.peers.get(callId);
+    if (!peer || !peer.peerConnection.remoteDescription) return;
+    const pc = peer.peerConnection;
+    if (pc.signalingState !== 'stable') return;
+
+    if (options?.iceRestart) {
+      const now = Date.now();
+      if (now - peer.lastIceRestartAt < 3000) return;
+      peer.lastIceRestartAt = now;
+      if (typeof pc.restartIce === 'function') {
+        pc.restartIce();
+      }
+    }
+
+    const offer = await pc.createOffer(options?.iceRestart ? { iceRestart: true } : undefined);
+    await pc.setLocalDescription(offer);
+    const id = `${peer.role}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    await updateDoc(doc(db, 'calls', callId), {
+      renegotiation: {
+        id,
+        by: peer.role,
+        offer: {
+          type: 'offer',
+          sdp: offer.sdp || ''
+        }
+      }
+    });
+  }
+
+  async replaceVideoTrack(callId: string, track: MediaStreamTrack | null): Promise<void> {
     const peer = this.peers.get(callId);
     if (!peer) throw new Error('The call is no longer active.');
-    const sender = peer.peerConnection.getSenders().find((item) => item.track?.kind === 'video');
-    if (!sender) throw new Error('This call has no video track.');
-    await sender.replaceTrack(track);
+
+    const sender = peer.videoSender
+      || peer.peerConnection.getTransceivers().find(
+        (transceiver) => transceiver.sender.track?.kind === 'video' || transceiver.receiver.track?.kind === 'video'
+      )?.sender
+      || null;
+
+    if (sender) {
+      peer.videoSender = sender;
+      await sender.replaceTrack(track);
+      return;
+    }
+
+    if (!track) return;
+
+    peer.videoSender = peer.peerConnection.addTrack(track, peer.localStream);
+    await this.renegotiate(callId);
   }
 
   async endCall(callId: string, cancelSetup = true): Promise<void> {
@@ -304,14 +507,20 @@ class WebRtcCallService {
     const peer = this.peers.get(callId);
     if (!peer) return;
     this.peers.delete(callId);
+    if (peer.iceRestartTimer !== null) {
+      window.clearTimeout(peer.iceRestartTimer);
+      peer.iceRestartTimer = null;
+    }
     peer.unsubscribeCandidates?.();
     peer.unsubscribeCall?.();
     peer.peerConnection.ontrack = null;
     peer.peerConnection.onicecandidate = null;
+    peer.peerConnection.oniceconnectionstatechange = null;
     peer.peerConnection.onconnectionstatechange = null;
     peer.peerConnection.close();
     peer.localStream.getTracks().forEach((track) => track.stop());
     peer.remoteStream.getTracks().forEach((track) => track.stop());
+    this.detachNetworkListeners();
     try {
       const candidates = await getDocs(collection(db, candidateCollection(callId, peer.role)));
       if (!candidates.empty) {

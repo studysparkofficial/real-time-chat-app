@@ -175,6 +175,13 @@ export interface WebRtcSessionDescription {
   sdp: string;
 }
 
+export interface CallRenegotiation {
+  id: string;
+  by: 'caller' | 'callee';
+  offer: WebRtcSessionDescription;
+  answer?: WebRtcSessionDescription;
+}
+
 export interface CallSession {
   id: string; // callId
   conversationId?: string;
@@ -184,6 +191,7 @@ export interface CallSession {
   status: CallStatus;
   offer?: WebRtcSessionDescription;
   answer?: WebRtcSessionDescription;
+  renegotiation?: CallRenegotiation;
   screenShareBy?: string | null;
   createdAt: number;
   answeredAt?: number;

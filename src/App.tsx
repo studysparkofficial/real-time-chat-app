@@ -471,6 +471,9 @@ export const App: React.FC = () => {
     messages,
     isOnline,
     initialLoading,
+    hasMoreMessages,
+    loadingOlder,
+    loadOlderMessages,
     sendMessage,
     beginAttachmentUpload,
     updateAttachmentUploadProgress,
@@ -766,6 +769,9 @@ export const App: React.FC = () => {
         isOnline={isOnline}
         messages={messages}
         initialLoading={initialLoading}
+        hasMoreMessages={hasMoreMessages}
+        loadingOlder={loadingOlder}
+        onLoadOlder={loadOlderMessages}
         typingUsers={typingUsers}
         onSendMessage={handleSendMessage}
         onTyping={sendTyping}
@@ -940,6 +946,7 @@ export const App: React.FC = () => {
           localStream={localStream}
           remoteStream={remoteStream}
           onEndCall={endCall}
+          onShowToast={addToast}
         />
       )}
 

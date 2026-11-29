@@ -5,12 +5,19 @@ import {
   setDoc,
   deleteDoc,
   collection,
-  onSnapshot
+  onSnapshot,
+  query,
+  orderBy,
+  limit
 } from '../services/firebase';
 import { ChatUser, TypingUser } from '../types/chat.types';
 
+const ONLINE_USERS_PAGE_SIZE = 100;
+
 export function usePresence(currentUser: ChatUser | null, activeRoomId: string) {
   const [onlineMembers, setOnlineMembers] = useState<ChatUser[]>([]);
+  const [onlineUsersLimit, setOnlineUsersLimit] = useState<number>(ONLINE_USERS_PAGE_SIZE);
+  const [hasMoreOnlineUsers, setHasMoreOnlineUsers] = useState<boolean>(false);
   const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
   const [latencyMs, setLatencyMs] = useState<number>(24);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -82,11 +89,19 @@ export function usePresence(currentUser: ChatUser | null, activeRoomId: string) 
     };
   }, [currentUser]);
 
-  // Subscribe to all online users once the signed-in user can pass security rules
+  // Subscribe to online users (full members only, bounded by limit/pagination)
   useEffect(() => {
-    if (!currentUser?.uid) return;
+    if (!currentUser?.uid || currentUser.isAnonymous) {
+      setOnlineMembers([]);
+      setHasMoreOnlineUsers(false);
+      return;
+    }
 
-    const q = collection(db, 'online_users');
+    const q = query(
+      collection(db, 'online_users'),
+      orderBy('lastSeen', 'desc'),
+      limit(onlineUsersLimit)
+    );
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -101,6 +116,7 @@ export function usePresence(currentUser: ChatUser | null, activeRoomId: string) 
         });
 
         setOnlineMembers(users);
+        setHasMoreOnlineUsers(snapshot.size >= onlineUsersLimit);
       },
       (err) => {
         console.warn('[Presence] Users subscription error:', err);
@@ -108,7 +124,11 @@ export function usePresence(currentUser: ChatUser | null, activeRoomId: string) 
     );
 
     return () => unsubscribe();
-  }, [currentUser?.uid]);
+  }, [currentUser?.uid, currentUser?.isAnonymous, onlineUsersLimit]);
+
+  const loadMoreOnlineUsers = useCallback(() => {
+    setOnlineUsersLimit((prev) => prev + ONLINE_USERS_PAGE_SIZE);
+  }, []);
 
   // Subscribe to room typing indicators
   useEffect(() => {
@@ -177,6 +197,8 @@ export function usePresence(currentUser: ChatUser | null, activeRoomId: string) 
 
   return {
     onlineMembers,
+    hasMoreOnlineUsers,
+    loadMoreOnlineUsers,
     typingUsers,
     latencyMs,
     sendTyping

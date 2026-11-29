@@ -18,6 +18,7 @@ interface CallWindowProps {
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   onEndCall: () => void;
+  onShowToast?: (text: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 export const CallWindow: React.FC<CallWindowProps> = ({
@@ -25,7 +26,8 @@ export const CallWindow: React.FC<CallWindowProps> = ({
   currentUserId,
   localStream,
   remoteStream,
-  onEndCall
+  onEndCall,
+  onShowToast
 }) => {
   const isVideo = activeCall.callType === 'video';
   const isCaller = activeCall.caller.uid === currentUserId;
@@ -42,12 +44,15 @@ export const CallWindow: React.FC<CallWindowProps> = ({
     isMuted,
     isVideoEnabled,
     isScreenSharing,
+    isScreenShareSupported,
     remoteHasVideo,
     hasScreenShare,
     connectionQuality,
     formattedDuration,
     availableCameras,
     activeCameraId,
+    facingMode,
+    canSwitchCamera,
     toggleMute,
     toggleVideo,
     toggleScreenShare,
@@ -83,17 +88,27 @@ export const CallWindow: React.FC<CallWindowProps> = ({
   }, []);
 
   const handleSwitchCamera = () => {
-    if (availableCameras.length <= 1) return;
+    if (!canSwitchCamera) return;
     const currentIndex = availableCameras.findIndex((c) => c.deviceId === activeCameraId);
-    const nextIndex = (currentIndex + 1) % availableCameras.length;
-    void switchCamera(availableCameras[nextIndex].deviceId).catch((error) => {
+    const nextDeviceId = availableCameras.length > 1
+      ? availableCameras[(currentIndex + 1) % availableCameras.length]?.deviceId
+      : undefined;
+    void switchCamera(nextDeviceId).catch((error) => {
       console.warn('[CallWindow] Camera switch failed:', error);
+      const msg = error instanceof Error && error.message
+        ? error.message
+        : 'Could not switch camera.';
+      onShowToast?.(msg, 'error');
     });
   };
 
   const handleToggleScreenShare = () => {
     void toggleScreenShare().catch((error) => {
       console.warn('[CallWindow] Screen sharing could not start:', error);
+      const msg = error instanceof Error && error.message
+        ? error.message
+        : 'Screen sharing could not start.';
+      onShowToast?.(msg, 'error');
     });
   };
 
@@ -342,7 +357,7 @@ export const CallWindow: React.FC<CallWindowProps> = ({
                 width: '100%',
                 height: '100%',
                 objectFit: 'cover',
-                transform: 'scaleX(-1)' // Mirror local view
+                transform: !isScreenSharing && facingMode === 'user' ? 'scaleX(-1)' : 'none'
               }}
             />
           </div>
@@ -366,7 +381,8 @@ export const CallWindow: React.FC<CallWindowProps> = ({
             isVideoEnabled={isVideoEnabled}
             isScreenSharing={isScreenSharing}
             isFullscreen={isFullscreen}
-            hasMultipleCameras={availableCameras.length > 1}
+            hasMultipleCameras={canSwitchCamera}
+            canScreenShare={isScreenShareSupported}
             onToggleMute={toggleMute}
             onToggleVideo={toggleVideo}
             onToggleScreenShare={handleToggleScreenShare}

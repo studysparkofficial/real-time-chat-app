@@ -10,7 +10,14 @@ class CallNotificationService {
   private incomingInterval: number | null = null;
   private outgoingInterval: number | null = null;
 
+  private hasUserActivation(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const nav = navigator as Navigator & { userActivation?: { hasBeenActive: boolean } };
+    return nav.userActivation ? nav.userActivation.hasBeenActive : true;
+  }
+
   private getContext(): AudioContext | null {
+    if (!this.hasUserActivation()) return null;
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioContextClass =
         window.AudioContext ||
@@ -20,7 +27,7 @@ class CallNotificationService {
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => undefined);
     }
     return this.ctx;
   }
@@ -41,7 +48,7 @@ class CallNotificationService {
     }, 2400);
 
     // Mobile vibration pattern: 500ms vibrate, 300ms pause, 500ms vibrate
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    if (this.hasUserActivation() && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate([500, 300, 500, 300, 500]);
       } catch {
@@ -55,7 +62,7 @@ class CallNotificationService {
       clearInterval(this.incomingInterval);
       this.incomingInterval = null;
     }
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    if (this.hasUserActivation() && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate(0);
       } catch {

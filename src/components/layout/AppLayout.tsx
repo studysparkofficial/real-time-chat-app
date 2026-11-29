@@ -34,6 +34,9 @@ interface AppLayoutProps {
   isOnline: boolean;
   messages: ChatMessage[];
   initialLoading: boolean;
+  hasMoreMessages?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlder?: () => void;
   typingUsers: { uid: string; displayName: string; timestamp: number }[];
   onSendMessage: (text: string, file?: File | null, mentions?: string[]) => Promise<void>;
   onTyping: () => void;
@@ -94,6 +97,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   isOnline,
   messages,
   initialLoading,
+  hasMoreMessages,
+  loadingOlder,
+  onLoadOlder,
   typingUsers,
   onSendMessage,
   onTyping,
@@ -242,6 +248,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             messages={messages}
             currentUser={currentUser}
             initialLoading={initialLoading}
+            hasMoreMessages={hasMoreMessages}
+            loadingOlder={loadingOlder}
+            onLoadOlder={onLoadOlder}
             jumpToMessageId={jumpToMessageId}
             onJumpMessageComplete={onJumpMessageComplete}
             onRetry={onRetryMessage}

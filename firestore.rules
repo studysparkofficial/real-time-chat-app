@@ -288,9 +288,9 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Online users presence
+    // Online users presence (authenticated full members only)
     match /online_users/{userKey} {
-      allow read: if true;
+      allow read: if isFullMember();
       allow write: if isFullMember() && isOwner(userKey);
     }
 
@@ -340,6 +340,18 @@ service cloud.firestore {
         && description.sdp.size() <= 100000;
     }
 
+    function isValidRenegotiation(renegotiation) {
+      return renegotiation is map
+        && renegotiation.keys().hasOnly(['id', 'by', 'offer', 'answer'])
+        && renegotiation.id is string
+        && renegotiation.id.size() > 0
+        && renegotiation.id.size() <= 128
+        && renegotiation.by in ['caller', 'callee']
+        && isValidCallDescription(renegotiation.offer, 'offer')
+        && (!hasField(renegotiation, 'answer')
+          || isValidCallDescription(renegotiation.answer, 'answer'));
+    }
+
     function isValidIceCandidate(candidate) {
       return candidate is map
         && candidate.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment'])
@@ -378,7 +390,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.offer == resource.data.offer
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'answer', 'answeredAt', 'endedAt', 'endedReason', 'screenShareBy'
+          'status', 'answer', 'answeredAt', 'endedAt', 'endedReason', 'screenShareBy', 'renegotiation'
         ])
         && (
           (isCallRecipient(callId)
@@ -393,6 +405,10 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['screenShareBy'])
             && (request.resource.data.screenShareBy == null
               || request.resource.data.screenShareBy == request.auth.uid))
+          || (request.resource.data.status == resource.data.status
+            && resource.data.status == 'accepted'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['renegotiation'])
+            && isValidRenegotiation(request.resource.data.renegotiation))
         );
       allow delete: if isCallParticipant(callId);
 

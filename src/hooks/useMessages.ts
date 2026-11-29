@@ -3,12 +3,14 @@ import {
   db,
   collection,
   doc,
+  getDocs,
   updateDoc,
   deleteDoc,
   onSnapshot,
   query,
   orderBy,
   limit,
+  startAfter,
   serverTimestamp,
   writeBatch
 } from '../services/firebase';
@@ -163,6 +165,62 @@ function applyPeerReadReceipt(
   });
 }
 
+const INITIAL_MESSAGE_LIMIT = 150;
+const OLDER_MESSAGE_PAGE_SIZE = 50;
+
+function mapDocToChatMessage(
+  docSnap: {
+    id: string;
+    data: () => Record<string, any>;
+    metadata?: { hasPendingWrites?: boolean; fromCache?: boolean };
+  },
+  roomId: string,
+  currentUserId: string,
+  peerReadAt: number,
+  isDirectMessage: boolean
+): ChatMessage {
+  const data = docSnap.data();
+  const ts = toMillis(data.timestamp) || toMillis(data.createdAt) || Date.now();
+  const isPending = Boolean(docSnap.metadata?.hasPendingWrites);
+  const status: ChatMessage['status'] = isPending ? 'sent' : 'delivered';
+
+  const rawSender = (data.sender || {}) as {
+    uid?: string;
+    displayName?: string;
+    username?: string;
+    photoURL?: string | null;
+    avatar?: string | null;
+    isAnonymous?: boolean;
+  };
+  const normalizedAttachment = normalizeAttachment(data.attachment);
+  const senderUid = rawSender.uid || data.senderId || 'unknown';
+  const messageServerTimestamp = toMillis(data.createdAt);
+
+  return {
+    id: docSnap.id,
+    roomId: data.roomId || roomId,
+    text: data.text || '',
+    sender: {
+      uid: senderUid,
+      displayName: rawSender.displayName || rawSender.username || 'Anonymous',
+      photoURL: rawSender.photoURL || rawSender.avatar || null,
+      isAnonymous: Boolean(rawSender.isAnonymous)
+    },
+    timestamp: ts,
+    serverTimestamp: messageServerTimestamp || undefined,
+    status,
+    isRead: isDirectMessage
+      && senderUid === currentUserId
+      && peerReadAt > 0
+      && (messageServerTimestamp || ts) <= peerReadAt,
+    attachment: normalizedAttachment,
+    reactions: data.reactions || {},
+    replyTo: data.replyTo || null,
+    clientTempId: data.clientTempId || data.clientMsgId,
+    isOptimistic: false
+  };
+}
+
 export function useMessages(
   roomId: string,
   currentUser: ChatUser | null,
@@ -175,11 +233,19 @@ export function useMessages(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
+  const [hasMoreMessages, setHasMoreMessages] = useState<boolean>(false);
+  const [loadingOlder, setLoadingOlder] = useState<boolean>(false);
 
   // Keep track of optimistic local messages waiting for remote confirmation
   const optimisticMapRef = useRef<Map<string, ChatMessage>>(new Map());
   const hasMountedRef = useRef(false);
   const peerReadAtRef = useRef(0);
+  const olderMessagesRef = useRef<ChatMessage[]>([]);
+  const liveMessagesRef = useRef<ChatMessage[]>([]);
+  const oldestCursorRef = useRef<unknown>(null);
+  const loadingOlderRef = useRef<boolean>(false);
+  const activeRoomRef = useRef<string>(roomId);
+  activeRoomRef.current = roomId;
 
   // Monitor online / offline network state. Outbox flushing is handled below so
   // it always uses the current room and authenticated user.
@@ -236,6 +302,12 @@ export function useMessages(
     if (!currentUser?.uid) {
       setMessages([]);
       setInitialLoading(false);
+      setHasMoreMessages(false);
+      setLoadingOlder(false);
+      olderMessagesRef.current = [];
+      liveMessagesRef.current = [];
+      oldestCursorRef.current = null;
+      loadingOlderRef.current = false;
       peerReadAtRef.current = 0;
       return;
     }
@@ -246,6 +318,12 @@ export function useMessages(
     const isDirectMessage = isDirectConversationId(roomId);
     peerReadAtRef.current = 0;
     hasMountedRef.current = false;
+    olderMessagesRef.current = [];
+    liveMessagesRef.current = [];
+    oldestCursorRef.current = null;
+    loadingOlderRef.current = false;
+    setHasMoreMessages(false);
+    setLoadingOlder(false);
     setMessages([]);
     setInitialLoading(true);
 
@@ -291,7 +369,7 @@ export function useMessages(
     // 2. Real-time Firestore listener with metadata changes enabled
     const messagesRef = collection(db, `rooms/${roomId}/messages`);
     // Read the newest page, then reverse it for the ascending chat timeline.
-    const q = query(messagesRef, orderBy('timestamp', 'desc'), limit(150));
+    const q = query(messagesRef, orderBy('timestamp', 'desc'), limit(INITIAL_MESSAGE_LIMIT));
 
     unsubscribe = onSnapshot(
       q,
@@ -308,51 +386,13 @@ export function useMessages(
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
           const docMetadata = docSnap.metadata;
-
-          // Legacy messages stored a numeric timestamp; newer writes may use a
-          // Firestore Timestamp on timestamp or createdAt.
-          const ts = toMillis(data.timestamp) || toMillis(data.createdAt) || Date.now();
-
-          // This tracks Firestore sync only. Direct-chat read receipts are
-          // applied separately, so a server-synced message can still be unread.
-          const isPending = docMetadata.hasPendingWrites;
-          const status: ChatMessage['status'] = isPending ? 'sent' : 'delivered';
-
-          const rawSender = (data.sender || {}) as {
-            uid?: string;
-            displayName?: string;
-            username?: string;
-            photoURL?: string | null;
-            avatar?: string | null;
-            isAnonymous?: boolean;
-          };
-          const normalizedAttachment = normalizeAttachment(data.attachment);
-          const senderUid = rawSender.uid || data.senderId || 'unknown';
-          const messageServerTimestamp = toMillis(data.createdAt);
-
-          const msg: ChatMessage = {
-            id: docSnap.id,
-            roomId: data.roomId || roomId,
-            text: data.text || '',
-            sender: {
-              uid: senderUid,
-              displayName: rawSender.displayName || rawSender.username || 'Anonymous',
-              photoURL: rawSender.photoURL || rawSender.avatar || null,
-              isAnonymous: Boolean(rawSender.isAnonymous)
-            },
-            timestamp: ts,
-            serverTimestamp: messageServerTimestamp || undefined,
-            status,
-            isRead: isDirectMessage
-              && senderUid === currentUser.uid
-              && peerReadAtRef.current > 0
-              && (messageServerTimestamp || ts) <= peerReadAtRef.current,
-            attachment: normalizedAttachment,
-            reactions: data.reactions || {},
-            replyTo: data.replyTo || null,
-            clientTempId: data.clientTempId || data.clientMsgId,
-            isOptimistic: false
-          };
+          const msg = mapDocToChatMessage(
+            docSnap,
+            roomId,
+            currentUser.uid,
+            peerReadAtRef.current,
+            isDirectMessage
+          );
 
           const tempId = data.clientTempId || data.clientMsgId;
           if (tempId && optimisticMapRef.current.has(tempId) && !docMetadata.hasPendingWrites) {
@@ -366,7 +406,7 @@ export function useMessages(
             currentUser &&
             !snapshot.metadata.fromCache &&
             newlyAddedIds.has(docSnap.id) &&
-            (rawSender.uid || data.senderId) !== currentUser.uid &&
+            msg.sender.uid !== currentUser.uid &&
             !docMetadata.fromCache
           ) {
             hasNewIncoming = true;
@@ -376,6 +416,12 @@ export function useMessages(
         });
 
         remoteList.reverse();
+        liveMessagesRef.current = remoteList;
+
+        if (olderMessagesRef.current.length === 0) {
+          oldestCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
+          setHasMoreMessages(snapshot.docs.length >= INITIAL_MESSAGE_LIMIT);
+        }
 
         // Merge any remaining optimistic messages that haven't hit the listener yet
         const remainingOptimistic = Array.from(optimisticMapRef.current.values()).filter(
@@ -383,7 +429,7 @@ export function useMessages(
         );
 
         const merged = applyPeerReadReceipt(
-          dedupeMessages([...remoteList, ...remainingOptimistic]),
+          dedupeMessages([...olderMessagesRef.current, ...remoteList, ...remainingOptimistic]),
           currentUser.uid,
           peerReadAtRef.current,
           isDirectMessage
@@ -698,6 +744,71 @@ export function useMessages(
     [roomId, currentUser, messages]
   );
 
+  // Load an older page of message history before the oldest currently loaded message
+  const loadOlderMessages = useCallback(async () => {
+    if (!currentUser?.uid || !oldestCursorRef.current || loadingOlderRef.current) return;
+    const targetRoom = roomId;
+    const isDirectMessage = isDirectConversationId(targetRoom);
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+
+    try {
+      const olderQuery = query(
+        collection(db, `rooms/${targetRoom}/messages`),
+        orderBy('timestamp', 'desc'),
+        startAfter(oldestCursorRef.current),
+        limit(OLDER_MESSAGE_PAGE_SIZE)
+      );
+      const snapshot = await getDocs(olderQuery);
+      if (activeRoomRef.current !== targetRoom) return;
+
+      const olderBatch = snapshot.docs
+        .map((docSnap) =>
+          mapDocToChatMessage(
+            docSnap,
+            targetRoom,
+            currentUser.uid,
+            peerReadAtRef.current,
+            isDirectMessage
+          )
+        )
+        .reverse();
+
+      if (olderBatch.length > 0) {
+        olderMessagesRef.current = dedupeMessages([
+          ...olderBatch,
+          ...olderMessagesRef.current
+        ]);
+        oldestCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? oldestCursorRef.current;
+
+        const remainingOptimistic = Array.from(optimisticMapRef.current.values()).filter(
+          (m) => m.roomId === targetRoom && m.sender.uid === currentUser.uid
+        );
+        setMessages(
+          applyPeerReadReceipt(
+            dedupeMessages([
+              ...olderMessagesRef.current,
+              ...liveMessagesRef.current,
+              ...remainingOptimistic
+            ]),
+            currentUser.uid,
+            peerReadAtRef.current,
+            isDirectMessage
+          )
+        );
+      }
+
+      setHasMoreMessages(snapshot.docs.length >= OLDER_MESSAGE_PAGE_SIZE);
+    } catch (err) {
+      console.warn(`[Firestore] Failed to load older messages in #${targetRoom}:`, err);
+    } finally {
+      if (activeRoomRef.current === targetRoom) {
+        loadingOlderRef.current = false;
+        setLoadingOlder(false);
+      }
+    }
+  }, [roomId, currentUser?.uid]);
+
   // Delete message (sender only)
   const deleteMessage = useCallback(
     async (messageId: string) => {
@@ -707,6 +818,7 @@ export function useMessages(
       try {
         const msgRef = doc(db, `rooms/${roomId}/messages`, messageId);
         await deleteDoc(msgRef);
+        olderMessagesRef.current = olderMessagesRef.current.filter((m) => m.id !== messageId);
         setMessages((prev) => prev.filter((m) => m.id !== messageId));
       } catch (err) {
         console.error('[Messages] Delete message error:', err);
@@ -719,6 +831,9 @@ export function useMessages(
     messages,
     isOnline,
     initialLoading,
+    hasMoreMessages,
+    loadingOlder,
+    loadOlderMessages,
     sendMessage,
     beginAttachmentUpload,
     updateAttachmentUploadProgress,
