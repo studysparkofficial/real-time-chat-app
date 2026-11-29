@@ -14,19 +14,34 @@ import {
   ChatMessage,
   MessageReplyReference,
   UserPreferences,
-  DirectConversation
+  DirectConversation,
+  GroupConversation
 } from '../../types/chat.types';
 
 interface AppLayoutProps {
   rooms: ChatRoom[];
   activeRoom: ChatRoom;
   activeDirectUser: ChatUser | null;
+  activeGroup?: GroupConversation | null;
+  isDirectPeerBlocked?: boolean;
   activeDirectConversationId: string | null;
   directConversations: DirectConversation[];
+  groupConversations?: GroupConversation[];
   unreadDirectConversationIds: Set<string>;
   onSelectRoom: (roomId: string) => void;
   onSelectDirectConversation: (conversation: DirectConversation) => void;
+  onSelectGroupConversation?: (group: GroupConversation) => void;
   onOpenNewDirectMessage: () => void;
+  onOpenCreateGroup?: () => void;
+  onOpenGroupInfo?: () => void;
+  pinnedRoomIds?: Set<string>;
+  archivedRoomIds?: Set<string>;
+  mutedRoomIds?: Set<string>;
+  onTogglePinChat?: (roomId: string) => void;
+  onToggleArchiveChat?: (roomId: string) => void;
+  onToggleMuteChat?: (roomId: string) => void;
+  onToggleBlockUser?: (peer: ChatUser) => void;
+  onReportUser?: (peer: ChatUser) => void;
   currentUser: ChatUser | null;
   preferences: UserPreferences;
   onToggleTheme: () => void;
@@ -84,12 +99,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   rooms,
   activeRoom,
   activeDirectUser,
+  activeGroup = null,
+  isDirectPeerBlocked = false,
   activeDirectConversationId,
   directConversations,
+  groupConversations = [],
   unreadDirectConversationIds,
   onSelectRoom,
   onSelectDirectConversation,
+  onSelectGroupConversation,
   onOpenNewDirectMessage,
+  onOpenCreateGroup,
+  onOpenGroupInfo,
+  pinnedRoomIds,
+  archivedRoomIds,
+  mutedRoomIds,
+  onTogglePinChat,
+  onToggleArchiveChat,
+  onToggleMuteChat,
+  onToggleBlockUser,
+  onReportUser,
   currentUser,
   preferences,
   onToggleTheme,
@@ -191,15 +220,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         activeRoomId={activeRoom.id}
         onSelectRoom={onSelectRoom}
         directConversations={directConversations}
+        groupConversations={groupConversations}
         activeDirectConversationId={activeDirectConversationId}
         unreadDirectConversationIds={unreadDirectConversationIds}
         onSelectDirectConversation={onSelectDirectConversation}
+        onSelectGroupConversation={onSelectGroupConversation}
         onOpenNewDirectMessage={onOpenNewDirectMessage}
+        onOpenCreateGroup={onOpenCreateGroup}
         currentUser={currentUser}
         unreadCounts={unreadCounts}
         onOpenCreateChannel={onOpenCreateChannel}
         onOpenAccountModal={onOpenAccountModal}
         onOpenAuthModal={onOpenAuthModal}
+        pinnedRoomIds={pinnedRoomIds}
+        archivedRoomIds={archivedRoomIds}
+        mutedRoomIds={mutedRoomIds}
+        onTogglePinChat={onTogglePinChat}
+        onToggleArchiveChat={onToggleArchiveChat}
+        onToggleMuteChat={onToggleMuteChat}
         isOpenMobile={isSidebarOpenMobile}
         isDesktopOpen={isDesktopSidebarOpen}
         onCloseSidebar={handleCloseSidebar}
@@ -211,15 +249,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         <Header
           currentRoom={activeRoom}
           directUser={activeDirectUser}
+          activeGroup={activeGroup}
+          isDirectPeerBlocked={isDirectPeerBlocked}
           onlineCount={onlineCount}
           currentUser={currentUser}
           theme={preferences.theme}
           onToggleTheme={onToggleTheme}
           onToggleSidebar={handleToggleSidebar}
           onOpenChannelInfo={onOpenChannelInfo}
+          onOpenGroupInfo={onOpenGroupInfo}
           onOpenAccountModal={onOpenAccountModal}
           onStartVoiceCall={onStartVoiceCall}
           onStartVideoCall={onStartVideoCall}
+          onToggleBlockUser={onToggleBlockUser}
+          onReportUser={onReportUser}
           onOpenCallHistory={onOpenCallHistory}
           notificationCenter={notificationCenter}
         />
@@ -276,33 +319,77 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         {/* Room Typing Indicator */}
         <TypingIndicator typingUsers={typingUsers} />
 
-        {/* WhatsApp-Style Pill Input Bar */}
-        <ChatInputBar
-          key={activeDirectConversationId || activeRoom.id}
-          onSendMessage={async (txt, file, mentions) => {
-            await onSendMessage(txt, file, mentions);
-            onSetReplyTo(null);
-          }}
-          mentionUsers={mentionUsers}
-          onTyping={onTyping}
-          replyTo={replyTo}
-          placeholder={activeDirectUser ? `Message ${activeDirectUser.displayName}…` : 'Message #JNUverse… (paste photos or press Enter)'}
-          onCancelReply={() => onSetReplyTo(null)}
-          stagedFile={stagedFile}
-          stagedPreview={stagedPreview}
-          isUploading={isUploading}
-          uploadError={uploadError}
-          isRecording={isRecording}
-          recordingSeconds={recordingSeconds}
-          onStageFile={onStageFile}
-          onClearStagedFile={onClearStagedFile}
-          onClipboardPaste={onClipboardPaste}
-          onStartRecording={onStartRecording}
-          onStopRecording={onStopRecording}
-          onCancelRecording={onCancelRecording}
-          isReadOnlyGuest={Boolean(currentUser?.isAnonymous)}
-          onRequireAuth={onOpenAuthModal}
-        />
+        {/* WhatsApp-Style Pill Input Bar (or Blocked User Notice) */}
+        {isDirectPeerBlocked && activeDirectUser ? (
+          <div
+            style={{
+              padding: '14px 20px',
+              margin: '8px 16px 16px 16px',
+              borderRadius: '16px',
+              background: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid rgba(239, 68, 68, 0.25)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              fontSize: '13.5px',
+              color: 'var(--text-primary)'
+            }}
+          >
+            <span>You blocked {activeDirectUser.displayName}. Unblock to send messages or call.</span>
+            {onToggleBlockUser && (
+              <button
+                type="button"
+                onClick={() => onToggleBlockUser(activeDirectUser)}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-secondary)',
+                  color: 'var(--text-primary)',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                Unblock
+              </button>
+            )}
+          </div>
+        ) : (
+          <ChatInputBar
+            key={activeDirectConversationId || activeRoom.id}
+            onSendMessage={async (txt, file, mentions) => {
+              await onSendMessage(txt, file, mentions);
+              onSetReplyTo(null);
+            }}
+            mentionUsers={mentionUsers}
+            onTyping={onTyping}
+            replyTo={replyTo}
+            placeholder={
+              activeGroup
+                ? `Message ${activeGroup.name}…`
+                : activeDirectUser
+                ? `Message ${activeDirectUser.displayName}…`
+                : 'Message #JNUverse… (paste photos or press Enter)'
+            }
+            onCancelReply={() => onSetReplyTo(null)}
+            stagedFile={stagedFile}
+            stagedPreview={stagedPreview}
+            isUploading={isUploading}
+            uploadError={uploadError}
+            isRecording={isRecording}
+            recordingSeconds={recordingSeconds}
+            onStageFile={onStageFile}
+            onClearStagedFile={onClearStagedFile}
+            onClipboardPaste={onClipboardPaste}
+            onStartRecording={onStartRecording}
+            onStopRecording={onStopRecording}
+            onCancelRecording={onCancelRecording}
+            isReadOnlyGuest={Boolean(currentUser?.isAnonymous)}
+            onRequireAuth={onOpenAuthModal}
+          />
+        )}
       </main>
 
       {/* Global Toast Alerts */}

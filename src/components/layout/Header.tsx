@@ -1,20 +1,25 @@
 import React from 'react';
-import { Menu, Hash, Moon, Sun, Users, Phone, Video, Clock } from 'lucide-react';
-import { ChatRoom, ChatUser } from '../../types/chat.types';
+import { Menu, Hash, Moon, Sun, Users, Phone, Video, Clock, Ban, Flag } from 'lucide-react';
+import { ChatRoom, ChatUser, GroupConversation } from '../../types/chat.types';
 import { Avatar } from '../common/Avatar';
 
 interface HeaderProps {
   currentRoom: ChatRoom;
   directUser?: ChatUser | null;
+  activeGroup?: GroupConversation | null;
+  isDirectPeerBlocked?: boolean;
   onlineCount: number;
   currentUser: ChatUser | null;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onToggleSidebar: () => void;
   onOpenChannelInfo: () => void;
+  onOpenGroupInfo?: () => void;
   onOpenAccountModal: () => void;
   onStartVoiceCall?: (peer: ChatUser) => void;
   onStartVideoCall?: (peer: ChatUser) => void;
+  onToggleBlockUser?: (peer: ChatUser) => void;
+  onReportUser?: (peer: ChatUser) => void;
   onOpenCallHistory?: () => void;
   notificationCenter?: React.ReactNode;
 }
@@ -22,15 +27,20 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   currentRoom,
   directUser = null,
+  activeGroup = null,
+  isDirectPeerBlocked = false,
   onlineCount,
   currentUser,
   theme,
   onToggleTheme,
   onToggleSidebar,
   onOpenChannelInfo,
+  onOpenGroupInfo,
   onOpenAccountModal,
   onStartVoiceCall,
   onStartVideoCall,
+  onToggleBlockUser,
+  onReportUser,
   onOpenCallHistory,
   notificationCenter
 }) => {
@@ -69,13 +79,13 @@ export const Header: React.FC<HeaderProps> = ({
           title="JNUverse Campus Hub"
         />
 
-        {/* Channel details or the active one-to-one chat */}
+        {/* Channel details, active private group, or active 1:1 chat */}
         <div
           className="chat-header-left"
-          onClick={directUser ? undefined : onOpenChannelInfo}
-          role={directUser ? undefined : 'button'}
-          tabIndex={directUser ? undefined : 0}
-          title={directUser ? `Private chat with ${directUser.displayName}` : 'Click to view Channel Details & Active Members'}
+          onClick={activeGroup ? onOpenGroupInfo : directUser ? undefined : onOpenChannelInfo}
+          role={directUser && !activeGroup ? undefined : 'button'}
+          tabIndex={directUser && !activeGroup ? undefined : 0}
+          title={activeGroup ? `Manage group ${activeGroup.name}` : directUser ? `Private chat with ${directUser.displayName}` : 'Click to view Channel Details & Active Members'}
         >
           <div
             style={{
@@ -86,12 +96,14 @@ export const Header: React.FC<HeaderProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: isEmoji ? '20px' : '17px',
+              fontSize: activeGroup ? '20px' : isEmoji ? '20px' : '17px',
               color: 'var(--accent-primary)',
               flexShrink: 0
             }}
           >
-            {directUser
+            {activeGroup
+              ? (activeGroup.icon || '👥')
+              : directUser
               ? <Avatar src={directUser.photoURL} name={directUser.displayName} status={directUser.status} size="sm" />
               : isEmoji ? currentRoom.icon : <Hash size={20} />}
           </div>
@@ -115,7 +127,7 @@ export const Header: React.FC<HeaderProps> = ({
                   textOverflow: 'ellipsis'
                 }}
               >
-                {directUser?.displayName || currentRoom.name}
+                {activeGroup?.name || directUser?.displayName || currentRoom.name}
               </h2>
             </div>
             <div
@@ -127,7 +139,9 @@ export const Header: React.FC<HeaderProps> = ({
                 gap: '6px'
               }}
             >
-              {directUser ? (
+              {activeGroup ? (
+                <span>Private Group · {activeGroup.participants.length} members (tap to manage)</span>
+              ) : directUser ? (
                 <>
                   <span
                     style={{
@@ -135,10 +149,10 @@ export const Header: React.FC<HeaderProps> = ({
                       width: '7px',
                       height: '7px',
                       borderRadius: '50%',
-                      background: directUser.status === 'online' ? 'var(--status-online, #10b981)' : 'var(--text-muted)'
+                      background: isDirectPeerBlocked ? '#ef4444' : directUser.status === 'online' ? 'var(--status-online, #10b981)' : 'var(--text-muted)'
                     }}
                   />
-                  <span>{directUser.status === 'online' ? 'Online' : directUser.status === 'offline' ? 'Offline' : directUser.status}</span>
+                  <span>{isDirectPeerBlocked ? 'Blocked' : directUser.status === 'online' ? 'Online' : directUser.status === 'offline' ? 'Offline' : directUser.status}</span>
                 </>
               ) : (
                 <>
@@ -185,6 +199,31 @@ export const Header: React.FC<HeaderProps> = ({
             style={{ color: 'var(--accent-primary, #6366f1)' }}
           >
             <Video size={22} />
+          </button>
+        )}
+
+        {directUser && onToggleBlockUser && (
+          <button
+            type="button"
+            onClick={() => onToggleBlockUser(directUser)}
+            className="header-action-btn"
+            title={isDirectPeerBlocked ? `Unblock ${directUser.displayName}` : `Block ${directUser.displayName}`}
+            aria-label={isDirectPeerBlocked ? `Unblock ${directUser.displayName}` : `Block ${directUser.displayName}`}
+            style={{ color: isDirectPeerBlocked ? '#ef4444' : undefined }}
+          >
+            <Ban size={20} />
+          </button>
+        )}
+
+        {directUser && onReportUser && (
+          <button
+            type="button"
+            onClick={() => onReportUser(directUser)}
+            className="header-action-btn"
+            title={`Report ${directUser.displayName}`}
+            aria-label={`Report ${directUser.displayName}`}
+          >
+            <Flag size={20} />
           </button>
         )}
 

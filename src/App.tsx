@@ -7,6 +7,9 @@ import { CreateChannelModal } from './components/modals/CreateChannelModal';
 import { LightboxModal } from './components/modals/LightboxModal';
 import { PwaInstallModal } from './components/modals/PwaInstallModal';
 import { NewDirectMessageModal } from './components/modals/NewDirectMessageModal';
+import { CreateGroupModal } from './components/modals/CreateGroupModal';
+import { GroupInfoModal } from './components/modals/GroupInfoModal';
+import { ReportUserModal } from './components/modals/ReportUserModal';
 import { ToastMessage } from './components/common/Toast';
 import { IncomingCallModal } from './components/calling/IncomingCallModal';
 import { OutgoingCallModal } from './components/calling/OutgoingCallModal';
@@ -24,12 +27,13 @@ import { usePwaInstall } from './hooks/usePwaInstall';
 import { useDirectMessages } from './hooks/useDirectMessages';
 import { useCalling } from './hooks/useCalling';
 import { useNotifications } from './hooks/useNotifications';
+import { useSafetyAndChatPrefs } from './hooks/useSafetyAndChatPrefs';
 
 import { db, collection, addDoc, onSnapshot } from './services/firebase';
 import { localCache } from './services/indexedDbCache';
 import { validateAttachment } from './services/s3Service';
-import { AppNotification, ChatRoom, ChatUser, DirectConversation, MessageAttachment, MessageReplyReference } from './types/chat.types';
-import { isDirectConversationId } from './services/directMessages';
+import { AppNotification, ChatRoom, ChatUser, DirectConversation, GroupConversation, MessageAttachment, MessageReplyReference } from './types/chat.types';
+import { isPrivateConversationId } from './services/directMessages';
 
 // Official JNU Campus Channels
 const JNU_DEFAULT_ROOMS: ChatRoom[] = [
@@ -145,6 +149,9 @@ export const App: React.FC = () => {
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [channelInfoModalOpen, setChannelInfoModalOpen] = useState(false);
   const [createChannelModalOpen, setCreateChannelModalOpen] = useState(false);
+  const [createGroupModalOpen, setCreateGroupModalOpen] = useState(false);
+  const [groupInfoModalOpen, setGroupInfoModalOpen] = useState(false);
+  const [reportTargetUser, setReportTargetUser] = useState<ChatUser | null>(null);
   const [newDirectMessageModalOpen, setNewDirectMessageModalOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxName, setLightboxName] = useState<string | undefined>(undefined);
@@ -246,6 +253,18 @@ export const App: React.FC = () => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const {
+    blockedUsers,
+    blockedUids,
+    pinnedRoomIds,
+    archivedRoomIds,
+    blockUser,
+    unblockUser,
+    reportUser,
+    togglePinChat,
+    toggleArchiveChat
+  } = useSafetyAndChatPrefs(currentUser);
+
   // WebRTC calls use Firestore for call setup and ICE signaling.
   const {
     activeCall,
@@ -257,7 +276,7 @@ export const App: React.FC = () => {
     acceptCall,
     rejectCall,
     endCall
-  } = useCalling(currentUser, addToast);
+  } = useCalling(currentUser, addToast, blockedUids);
 
   const handleStartVoiceCall = useCallback(
     (peer: ChatUser) => {
@@ -324,10 +343,22 @@ export const App: React.FC = () => {
 
   const {
     conversations: directConversations,
+    groups: groupConversations,
     unreadConversationIds: unreadDirectConversationIds,
     startConversation,
-    markRead: markDirectConversationRead
-  } = useDirectMessages(currentUser);
+    markRead: markDirectConversationRead,
+    createGroup,
+    addGroupMembers,
+    removeGroupMember,
+    toggleGroupAdmin,
+    updateGroupInfo,
+    leaveGroup
+  } = useDirectMessages(currentUser, preferences.readReceiptsEnabled !== false);
+
+  const activeGroup = useMemo(
+    () => groupConversations.find((g) => g.id === activeDirectConversationId) || null,
+    [groupConversations, activeDirectConversationId]
+  );
 
   // Clear unread count for newly selected room
   const handleSelectRoom = useCallback((roomId: string) => {
@@ -350,13 +381,34 @@ export const App: React.FC = () => {
     void markDirectConversationRead(conversation.id);
   }, [markDirectConversationRead]);
 
+  const handleSelectGroupConversation = useCallback((group: GroupConversation) => {
+    setReplyTo(null);
+    setActiveDirectConversationId(group.id);
+    setActiveDirectPeer(null);
+    void markDirectConversationRead(group.id);
+  }, [markDirectConversationRead]);
+
   const handleStartDirectConversation = useCallback(async (peer: ChatUser) => {
+    if (blockedUids.has(peer.uid)) {
+      addToast(`You have blocked ${peer.displayName}. Unblock them in settings to chat.`, 'info');
+      return;
+    }
     const conversationId = await startConversation(peer);
     setReplyTo(null);
     setActiveDirectConversationId(conversationId);
     setActiveDirectPeer(peer);
     await markDirectConversationRead(conversationId);
-  }, [startConversation, markDirectConversationRead]);
+  }, [startConversation, markDirectConversationRead, blockedUids, addToast]);
+
+  const handleToggleBlockUser = useCallback(async (peer: ChatUser) => {
+    if (blockedUids.has(peer.uid)) {
+      await unblockUser(peer.uid);
+      addToast(`Unblocked ${peer.displayName}`, 'success');
+    } else {
+      await blockUser(peer);
+      addToast(`Blocked ${peer.displayName}`, 'info');
+    }
+  }, [blockedUids, blockUser, unblockUser, addToast]);
 
   // 7. Presence Hook (Heartbeat, Typing Indicator debouncing, Stream Latency)
   const { onlineMembers, typingUsers, latencyMs, sendTyping } = usePresence(
@@ -402,13 +454,21 @@ export const App: React.FC = () => {
 
   const handleOpenNotification = useCallback((notification: AppNotification) => {
     if (notification.roomId) {
-      if (isDirectConversationId(notification.roomId)) {
+      if (isPrivateConversationId(notification.roomId)) {
         const conversation = directConversations.find((item) => item.id === notification.roomId);
-        if (!conversation) {
-          setPendingNotificationRoute({ roomId: notification.roomId, messageId: notification.messageId });
+        if (conversation) {
+          handleSelectDirectConversation(conversation);
+          setNotificationMessageId(notification.messageId || null);
           return;
         }
-        handleSelectDirectConversation(conversation);
+        const group = groupConversations.find((item) => item.id === notification.roomId);
+        if (group) {
+          handleSelectGroupConversation(group);
+          setNotificationMessageId(notification.messageId || null);
+          return;
+        }
+        setPendingNotificationRoute({ roomId: notification.roomId, messageId: notification.messageId });
+        return;
       } else {
         if (!rooms.some((room) => room.id === notification.roomId)) {
           setPendingNotificationRoute({ roomId: notification.roomId, messageId: notification.messageId });
@@ -451,10 +511,15 @@ export const App: React.FC = () => {
     if (!currentUser || !pendingNotificationRoute) return;
     const target = pendingNotificationRoute;
     if (target.roomId) {
-      if (isDirectConversationId(target.roomId)) {
+      if (isPrivateConversationId(target.roomId)) {
         const conversation = directConversations.find((item) => item.id === target.roomId);
-        if (!conversation) return;
-        handleSelectDirectConversation(conversation);
+        if (conversation) {
+          handleSelectDirectConversation(conversation);
+        } else {
+          const group = groupConversations.find((item) => item.id === target.roomId);
+          if (!group) return;
+          handleSelectGroupConversation(group);
+        }
       } else {
         if (!rooms.some((room) => room.id === target.roomId)) return;
         handleSelectRoom(target.roomId);
@@ -670,6 +735,9 @@ export const App: React.FC = () => {
     accountModalOpen ||
     channelInfoModalOpen ||
     createChannelModalOpen ||
+    createGroupModalOpen ||
+    groupInfoModalOpen ||
+    Boolean(reportTargetUser) ||
     newDirectMessageModalOpen ||
     installOnboardingOpen ||
     callHistoryModalOpen ||
@@ -718,6 +786,12 @@ export const App: React.FC = () => {
         setChannelInfoModalOpen(false);
       } else if (createChannelModalOpen) {
         setCreateChannelModalOpen(false);
+      } else if (createGroupModalOpen) {
+        setCreateGroupModalOpen(false);
+      } else if (groupInfoModalOpen) {
+        setGroupInfoModalOpen(false);
+      } else if (reportTargetUser) {
+        setReportTargetUser(null);
       } else if (newDirectMessageModalOpen) {
         setNewDirectMessageModalOpen(false);
       } else if (callHistoryModalOpen) {
@@ -750,11 +824,15 @@ export const App: React.FC = () => {
         rooms={rooms}
         activeRoom={activeRoom}
         activeDirectUser={activeDirectUser}
+        activeGroup={activeGroup}
+        isDirectPeerBlocked={Boolean(activeDirectUser && blockedUids.has(activeDirectUser.uid))}
         activeDirectConversationId={activeDirectConversationId}
         directConversations={liveDirectConversations}
+        groupConversations={groupConversations}
         unreadDirectConversationIds={unreadDirectConversationIds}
         onSelectRoom={handleSelectRoom}
         onSelectDirectConversation={handleSelectDirectConversation}
+        onSelectGroupConversation={handleSelectGroupConversation}
         onOpenNewDirectMessage={() => {
           if (!currentUser || currentUser.isAnonymous) {
             requireFullAuth('Sign in with Google to start direct messages.');
@@ -762,6 +840,22 @@ export const App: React.FC = () => {
             setNewDirectMessageModalOpen(true);
           }
         }}
+        onOpenCreateGroup={() => {
+          if (!currentUser || currentUser.isAnonymous) {
+            requireFullAuth('Sign in with Google to create a private group.');
+          } else {
+            setCreateGroupModalOpen(true);
+          }
+        }}
+        onOpenGroupInfo={() => setGroupInfoModalOpen(true)}
+        pinnedRoomIds={pinnedRoomIds}
+        archivedRoomIds={archivedRoomIds}
+        mutedRoomIds={notificationState.mutedRoomIds}
+        onTogglePinChat={(roomId) => void togglePinChat(roomId)}
+        onToggleArchiveChat={(roomId) => void toggleArchiveChat(roomId)}
+        onToggleMuteChat={(roomId) => void notificationState.toggleRoomMute(roomId)}
+        onToggleBlockUser={(peer) => void handleToggleBlockUser(peer)}
+        onReportUser={(peer) => setReportTargetUser(peer)}
         currentUser={currentUser}
         preferences={preferences}
         onToggleTheme={handleToggleTheme}
@@ -882,6 +976,8 @@ export const App: React.FC = () => {
         onUpdatePreferences={updatePreferences}
         onLogout={logout}
         onShowToast={(txt) => addToast(txt, 'success')}
+        blockedUsers={blockedUsers}
+        onUnblockUser={unblockUser}
       />
 
       <ChannelInfoModal
@@ -907,6 +1003,50 @@ export const App: React.FC = () => {
         onlineUsers={onlineMembers}
         onClose={() => setNewDirectMessageModalOpen(false)}
         onSelectUser={handleStartDirectConversation}
+      />
+
+      <CreateGroupModal
+        isOpen={createGroupModalOpen}
+        onClose={() => setCreateGroupModalOpen(false)}
+        currentUser={currentUser}
+        onlineUsers={onlineMembers}
+        onCreateGroup={async (name, icon, topic, members) => {
+          const groupId = await createGroup(name, icon, topic, members);
+          setActiveDirectConversationId(groupId);
+          setActiveDirectPeer(null);
+        }}
+        onShowToast={(txt) => addToast(txt, 'success')}
+      />
+
+      <GroupInfoModal
+        isOpen={groupInfoModalOpen && Boolean(activeGroup)}
+        onClose={() => setGroupInfoModalOpen(false)}
+        group={activeGroup}
+        currentUser={currentUser}
+        onlineMembers={onlineMembers}
+        onAddMembers={addGroupMembers}
+        onRemoveMember={removeGroupMember}
+        onToggleAdmin={toggleGroupAdmin}
+        onUpdateGroupInfo={updateGroupInfo}
+        onLeaveGroup={async (groupId) => {
+          await leaveGroup(groupId);
+          setActiveDirectConversationId(null);
+          setActiveDirectPeer(null);
+        }}
+        onShowToast={(txt) => addToast(txt, 'info')}
+      />
+
+      <ReportUserModal
+        isOpen={Boolean(reportTargetUser)}
+        onClose={() => setReportTargetUser(null)}
+        targetUser={reportTargetUser}
+        onSubmitReport={async (target, reason, details, alsoBlock) => {
+          await reportUser(target, reason, details, activeDirectConversationId || undefined);
+          if (alsoBlock) {
+            await blockUser(target);
+          }
+          addToast(`Report submitted for ${target.displayName}`, 'success');
+        }}
       />
 
       <LightboxModal

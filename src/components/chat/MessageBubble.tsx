@@ -15,7 +15,7 @@ import {
 import { ChatMessage, ChatUser } from '../../types/chat.types';
 import { Avatar } from '../common/Avatar';
 import { renderMarkdownToSafeHtml } from '../../services/sanitize';
-import { isDirectConversationId } from '../../services/directMessages';
+import { isPrivateConversationId } from '../../services/directMessages';
 import {
   extractKeyFromS3Url,
   formatBytes,
@@ -74,7 +74,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const [showReactionPicker, setShowReactionPicker] = useState(false);
 
   const isOutgoing = currentUser ? message.sender.uid === currentUser.uid : false;
-  const isDirectMessage = isDirectConversationId(message.roomId);
+  const isDirectMessage = isPrivateConversationId(message.roomId);
   const senderColor = getSenderColor(message.sender.displayName || 'Scholar');
 
   // Local previews are session-only. Anything stored from S3 must be a GetObject
@@ -300,12 +300,22 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       );
     }
     if (isDirectMessage && (message.status === 'sent' || message.status === 'delivered')) {
-      return message.isRead ? (
-        <span title="Read" className="status-tick delivered">
-          <CheckCheck size={16} />
-        </span>
-      ) : (
-        <span title="Sent" className="status-tick direct-sent">
+      if (message.isRead) {
+        return (
+          <span title="Read by recipient" className="status-tick read">
+            <CheckCheck size={16} />
+          </span>
+        );
+      }
+      if (message.status === 'delivered') {
+        return (
+          <span title="Delivered" className="status-tick direct-sent">
+            <CheckCheck size={16} />
+          </span>
+        );
+      }
+      return (
+        <span title="Sent to server" className="status-tick direct-sent">
           <Check size={15} />
         </span>
       );
@@ -352,6 +362,34 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const attachmentName = message.attachment?.fileName || message.attachment?.name || 'attachment';
   const attachmentSize = message.attachment?.fileSize || message.attachment?.size || 0;
 
+  const [swipeOffset, setSwipeOffset] = useState(0);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1 || !onReply) return;
+    swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!swipeStartRef.current || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - swipeStartRef.current.x;
+    const dy = e.touches[0].clientY - swipeStartRef.current.y;
+    if (dx > 8 && Math.abs(dy) < 30) {
+      setSwipeOffset(Math.min(dx, 64));
+    } else if (Math.abs(dy) > 30) {
+      swipeStartRef.current = null;
+      setSwipeOffset(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (swipeOffset >= 44 && onReply) {
+      onReply(message);
+    }
+    swipeStartRef.current = null;
+    setSwipeOffset(0);
+  };
+
   return (
     <div
       id={`msg-${message.id}`}
@@ -361,8 +399,35 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         setShowToolbar(false);
         setShowReactionPicker(false);
       }}
-      style={{ position: 'relative' }}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      style={{
+        position: 'relative',
+        transform: swipeOffset > 0 ? `translateX(${swipeOffset}px)` : undefined,
+        transition: swipeOffset > 0 ? 'none' : 'transform 0.18s ease-out'
+      }}
     >
+      {swipeOffset > 14 && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: '-34px',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            width: '28px',
+            height: '28px',
+            borderRadius: '50%',
+            background: swipeOffset >= 44 ? 'var(--accent-primary)' : 'var(--bg-tertiary)',
+            color: swipeOffset >= 44 ? '#ffffff' : 'var(--text-muted)',
+            display: 'grid',
+            placeItems: 'center'
+          }}
+        >
+          <Reply size={15} />
+        </div>
+      )}
       {/* Incoming avatar with status indicator */}
       {!isOutgoing && (
         <Avatar

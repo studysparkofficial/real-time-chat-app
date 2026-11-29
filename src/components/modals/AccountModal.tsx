@@ -10,9 +10,11 @@ import {
   Moon,
   Sun,
   Shield,
-  Edit2
+  Edit2,
+  CheckCheck,
+  Ban
 } from 'lucide-react';
-import { ChatUser, UserPreferences, UserPresenceStatus } from '../../types/chat.types';
+import { BlockedUser, ChatUser, UserPreferences, UserPresenceStatus } from '../../types/chat.types';
 import { Avatar } from '../common/Avatar';
 import { Button } from '../common/Button';
 
@@ -30,6 +32,8 @@ interface AccountModalProps {
   onUpdatePreferences: (prefs: Partial<UserPreferences>) => void;
   onLogout: () => Promise<void>;
   onShowToast: (text: string) => void;
+  blockedUsers?: BlockedUser[];
+  onUnblockUser?: (uid: string) => Promise<void>;
 }
 
 const JNU_EMOJI_AVATARS = [
@@ -56,7 +60,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onUpdateProfile,
   onUpdatePreferences,
   onLogout,
-  onShowToast
+  onShowToast,
+  blockedUsers = [],
+  onUnblockUser
 }) => {
   const [displayName, setDisplayName] = useState(currentUser?.displayName || '');
   const [bio, setBio] = useState(currentUser?.bio || '');
@@ -504,8 +510,86 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   style={{ cursor: 'pointer', width: '20px', height: '20px' }}
                 />
               </div>
+
+              {/* Read Receipts Privacy Toggle */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  padding: '10px 14px',
+                  borderRadius: '12px',
+                  background: 'var(--bg-input)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '14px' }}>
+                  <CheckCheck size={18} color="#38bdf8" style={{ marginTop: '2px', flexShrink: 0 }} />
+                  <div>
+                    <div>Read Receipts</div>
+                    <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      ✓ Sent · ✓✓ Delivered · <span style={{ color: '#38bdf8' }}>✓✓ Read</span>. Turn off to hide when you read DMs.
+                    </div>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={preferences.readReceiptsEnabled !== false}
+                  onChange={(e) => onUpdatePreferences({ readReceiptsEnabled: e.target.checked })}
+                  style={{ cursor: 'pointer', width: '20px', height: '20px', flexShrink: 0 }}
+                />
+              </div>
             </div>
           </div>
+
+          {/* Blocked Users Safety List */}
+          {blockedUsers.length > 0 && onUnblockUser && (
+            <div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                <Ban size={14} color="#ef4444" />
+                <span>Blocked Users ({blockedUsers.length})</span>
+              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '140px', overflowY: 'auto' }}>
+                {blockedUsers.map((blocked) => (
+                  <div
+                    key={blocked.uid}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '8px 12px',
+                      borderRadius: '10px',
+                      background: 'var(--bg-input)'
+                    }}
+                  >
+                    <span style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                      {blocked.displayName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void onUnblockUser(blocked.uid).then(() => {
+                          onShowToast(`Unblocked ${blocked.displayName}`);
+                        });
+                      }}
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-secondary)',
+                        color: 'var(--text-primary)',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Unblock
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Action Buttons: Save & Logout */}
           <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>

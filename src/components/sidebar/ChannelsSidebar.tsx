@@ -1,6 +1,20 @@
-import React from 'react';
-import { MessageSquare, MessageSquarePlus, Plus, X } from 'lucide-react';
-import { ChatRoom, ChatUser, DirectConversation } from '../../types/chat.types';
+import React, { useState } from 'react';
+import {
+  Archive,
+  Bell,
+  BellOff,
+  ChevronDown,
+  ChevronRight,
+  MessageSquare,
+  MessageSquarePlus,
+  MoreVertical,
+  Pin,
+  PinOff,
+  Plus,
+  Users,
+  X
+} from 'lucide-react';
+import { ChatRoom, ChatUser, DirectConversation, GroupConversation } from '../../types/chat.types';
 import { Avatar } from '../common/Avatar';
 import { ChannelItem } from './ChannelItem';
 import { UserProfileBar } from './UserProfileBar';
@@ -12,13 +26,22 @@ interface ChannelsSidebarProps {
   currentUser: ChatUser | null;
   unreadCounts: Record<string, number>;
   directConversations: DirectConversation[];
+  groupConversations?: GroupConversation[];
   activeDirectConversationId: string | null;
   unreadDirectConversationIds: Set<string>;
   onSelectDirectConversation: (conversation: DirectConversation) => void;
+  onSelectGroupConversation?: (group: GroupConversation) => void;
   onOpenNewDirectMessage: () => void;
+  onOpenCreateGroup?: () => void;
   onOpenCreateChannel: () => void;
   onOpenAccountModal: () => void;
   onOpenAuthModal: () => void;
+  pinnedRoomIds?: Set<string>;
+  archivedRoomIds?: Set<string>;
+  mutedRoomIds?: Set<string>;
+  onTogglePinChat?: (roomId: string) => void;
+  onToggleArchiveChat?: (roomId: string) => void;
+  onToggleMuteChat?: (roomId: string) => void;
   isOpenMobile: boolean;
   isDesktopOpen: boolean;
   onCloseSidebar: () => void;
@@ -31,17 +54,28 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
   currentUser,
   unreadCounts,
   directConversations,
+  groupConversations = [],
   activeDirectConversationId,
   unreadDirectConversationIds,
   onSelectDirectConversation,
+  onSelectGroupConversation,
   onOpenNewDirectMessage,
+  onOpenCreateGroup,
   onOpenCreateChannel,
   onOpenAccountModal,
   onOpenAuthModal,
+  pinnedRoomIds = new Set<string>(),
+  archivedRoomIds = new Set<string>(),
+  mutedRoomIds = new Set<string>(),
+  onTogglePinChat,
+  onToggleArchiveChat,
+  onToggleMuteChat,
   isOpenMobile,
   isDesktopOpen,
   onCloseSidebar
 }) => {
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const handleSelect = (roomId: string) => {
     onSelectRoom(roomId);
     if (isOpenMobile) {
@@ -50,8 +84,20 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
   };
 
   const handleSelectDirectConversation = (conversation: DirectConversation) => {
+    setOpenMenuId(null);
     onSelectDirectConversation(conversation);
     if (isOpenMobile) onCloseSidebar();
+  };
+
+  const handleSelectGroup = (group: GroupConversation) => {
+    setOpenMenuId(null);
+    onSelectGroupConversation?.(group);
+    if (isOpenMobile) onCloseSidebar();
+  };
+
+  const handleOpenCreateGroup = () => {
+    if (isOpenMobile) onCloseSidebar();
+    onOpenCreateGroup?.();
   };
 
   const handleOpenCreateChannel = () => {
@@ -224,6 +270,147 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
           />
         ))}
 
+        {currentUser && !currentUser.isAnonymous && (
+          <section style={{ marginTop: '12px' }} aria-label="Private groups">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '4px 8px 8px 12px',
+                color: 'var(--text-muted)'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 700, letterSpacing: '0.6px' }}>
+                <Users size={15} />
+                <span>PRIVATE GROUPS</span>
+              </div>
+              {onOpenCreateGroup && (
+                <button
+                  type="button"
+                  onClick={handleOpenCreateGroup}
+                  aria-label="New private group"
+                  title="New private group"
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    minWidth: '36px',
+                    minHeight: '36px',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-card-hover)',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Plus size={18} />
+                </button>
+              )}
+            </div>
+
+            {groupConversations.filter((g) => !archivedRoomIds.has(g.id)).length === 0 ? (
+              onOpenCreateGroup && (
+                <button
+                  type="button"
+                  onClick={handleOpenCreateGroup}
+                  style={{ width: '100%', minHeight: '40px', padding: '8px 14px', border: 0, borderRadius: '12px', background: 'transparent', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'left', cursor: 'pointer' }}
+                >
+                  + Create an invite-only group
+                </button>
+              )
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {[...groupConversations]
+                  .filter((g) => !archivedRoomIds.has(g.id))
+                  .sort((a, b) => Number(pinnedRoomIds.has(b.id)) - Number(pinnedRoomIds.has(a.id)))
+                  .map((group) => {
+                    const isActive = group.id === activeDirectConversationId;
+                    const isUnread = unreadDirectConversationIds.has(group.id);
+                    const isPinned = pinnedRoomIds.has(group.id);
+                    const isMuted = mutedRoomIds.has(group.id);
+                    const preview = group.lastMessage
+                      ? `${group.lastSenderUid === currentUser.uid ? 'You: ' : ''}${group.lastMessage}`
+                      : `${group.participants.length} members`;
+                    return (
+                      <div key={group.id} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectGroup(group)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '10px',
+                            width: '100%',
+                            minHeight: '54px',
+                            padding: '8px 36px 8px 12px',
+                            borderRadius: '12px',
+                            border: isActive ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid transparent',
+                            background: isActive ? 'var(--bg-card-hover)' : 'transparent',
+                            color: 'var(--text-primary)',
+                            textAlign: 'left',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <span style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'var(--bg-tertiary)', display: 'grid', placeItems: 'center', fontSize: '18px', flexShrink: 0 }}>
+                            {group.icon || '👥'}
+                          </span>
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '14.5px', fontWeight: isUnread ? 800 : 650 }}>
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{group.name}</span>
+                              {isPinned && <Pin size={12} color="var(--accent-primary)" />}
+                              {isMuted && <BellOff size={12} color="var(--text-muted)" />}
+                            </span>
+                            <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '2px', color: isUnread ? 'var(--text-secondary)' : 'var(--text-muted)', fontSize: '12.5px' }}>
+                              {preview}
+                            </span>
+                          </span>
+                          {isUnread && <span aria-label="Unread message" style={{ width: '9px', height: '9px', flexShrink: 0, borderRadius: '50%', background: 'var(--accent-primary, #2563eb)' }} />}
+                        </button>
+                        {(onTogglePinChat || onToggleArchiveChat || onToggleMuteChat) && (
+                          <button
+                            type="button"
+                            aria-label={`Options for ${group.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuId((prev) => (prev === group.id ? null : group.id));
+                            }}
+                            style={{ position: 'absolute', right: '6px', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '6px', borderRadius: '8px' }}
+                          >
+                            <MoreVertical size={15} />
+                          </button>
+                        )}
+                        {openMenuId === group.id && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            style={{ position: 'absolute', right: '8px', top: '46px', zIndex: 50, minWidth: '150px', borderRadius: '12px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', boxShadow: '0 10px 25px rgba(0,0,0,0.35)', padding: '4px', display: 'flex', flexDirection: 'column' }}
+                          >
+                            {onTogglePinChat && (
+                              <button type="button" onClick={() => { onTogglePinChat(group.id); setOpenMenuId(null); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: '13px', cursor: 'pointer', borderRadius: '8px', textAlign: 'left' }}>
+                                {isPinned ? <PinOff size={14} /> : <Pin size={14} />} {isPinned ? 'Unpin' : 'Pin chat'}
+                              </button>
+                            )}
+                            {onToggleMuteChat && (
+                              <button type="button" onClick={() => { onToggleMuteChat(group.id); setOpenMenuId(null); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: '13px', cursor: 'pointer', borderRadius: '8px', textAlign: 'left' }}>
+                                {isMuted ? <Bell size={14} /> : <BellOff size={14} />} {isMuted ? 'Unmute' : 'Mute'}
+                              </button>
+                            )}
+                            {onToggleArchiveChat && (
+                              <button type="button" onClick={() => { onToggleArchiveChat(group.id); setOpenMenuId(null); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: '13px', cursor: 'pointer', borderRadius: '8px', textAlign: 'left' }}>
+                                <Archive size={14} /> Archive
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
+        )}
+
         {currentUser && (
           <section style={{ marginTop: '12px' }} aria-label="Direct messages">
             <div
@@ -262,7 +449,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
               </button>
             </div>
 
-            {directConversations.length === 0 ? (
+            {directConversations.filter((c) => !archivedRoomIds.has(c.id)).length === 0 ? (
               <button
                 type="button"
                 onClick={handleOpenNewDM}
@@ -272,47 +459,156 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
               </button>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {directConversations.map((conversation) => {
+                {[...directConversations]
+                  .filter((c) => !archivedRoomIds.has(c.id))
+                  .sort((a, b) => Number(pinnedRoomIds.has(b.id)) - Number(pinnedRoomIds.has(a.id)))
+                  .map((conversation) => {
                   const isActive = conversation.id === activeDirectConversationId;
                   const isUnread = unreadDirectConversationIds.has(conversation.id);
+                  const isPinned = pinnedRoomIds.has(conversation.id);
+                  const isMuted = mutedRoomIds.has(conversation.id);
                   const preview = conversation.lastMessage
                     ? `${conversation.lastSenderUid === currentUser.uid ? 'You: ' : ''}${conversation.lastMessage}`
                     : 'Start chatting';
                   return (
-                    <button
-                      key={conversation.id}
-                      type="button"
-                      onClick={() => handleSelectDirectConversation(conversation)}
-                      aria-current={isActive ? 'page' : undefined}
-                      aria-label={`Chat with ${conversation.peer.displayName}`}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
-                        width: '100%',
-                        minHeight: '58px',
-                        padding: '10px 12px',
-                        borderRadius: '12px',
-                        border: isActive ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid transparent',
-                        background: isActive ? 'var(--bg-card-hover)' : 'transparent',
-                        color: 'var(--text-primary)',
-                        textAlign: 'left',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <Avatar src={conversation.peer.photoURL} name={conversation.peer.displayName} status={conversation.peer.status} size="sm" />
-                      <span style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '15px', fontWeight: isUnread ? 800 : 650 }}>
-                          {conversation.peer.displayName}
+                    <div key={conversation.id} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectDirectConversation(conversation)}
+                        aria-current={isActive ? 'page' : undefined}
+                        aria-label={`Chat with ${conversation.peer.displayName}`}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '12px',
+                          width: '100%',
+                          minHeight: '58px',
+                          padding: '10px 36px 10px 12px',
+                          borderRadius: '12px',
+                          border: isActive ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid transparent',
+                          background: isActive ? 'var(--bg-card-hover)' : 'transparent',
+                          color: 'var(--text-primary)',
+                          textAlign: 'left',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Avatar src={conversation.peer.photoURL} name={conversation.peer.displayName} status={conversation.peer.status} size="sm" />
+                        <span style={{ flex: 1, minWidth: 0 }}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '15px', fontWeight: isUnread ? 800 : 650 }}>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conversation.peer.displayName}</span>
+                            {isPinned && <Pin size={12} color="var(--accent-primary)" />}
+                            {isMuted && <BellOff size={12} color="var(--text-muted)" />}
+                          </span>
+                          <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '3px', color: isUnread ? 'var(--text-secondary)' : 'var(--text-muted)', fontSize: '13px', fontWeight: isUnread ? 650 : 400 }}>
+                            {preview}
+                          </span>
                         </span>
-                        <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '3px', color: isUnread ? 'var(--text-secondary)' : 'var(--text-muted)', fontSize: '13px', fontWeight: isUnread ? 650 : 400 }}>
-                          {preview}
-                        </span>
-                      </span>
-                      {isUnread && <span aria-label="Unread message" style={{ width: '10px', height: '10px', flexShrink: 0, borderRadius: '50%', background: 'var(--accent-primary, #2563eb)' }} />}
-                    </button>
+                        {isUnread && <span aria-label="Unread message" style={{ width: '10px', height: '10px', flexShrink: 0, borderRadius: '50%', background: 'var(--accent-primary, #2563eb)' }} />}
+                      </button>
+                      {(onTogglePinChat || onToggleArchiveChat || onToggleMuteChat) && (
+                        <button
+                          type="button"
+                          aria-label={`Options for ${conversation.peer.displayName}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMenuId((prev) => (prev === conversation.id ? null : conversation.id));
+                          }}
+                          style={{ position: 'absolute', right: '6px', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '6px', borderRadius: '8px' }}
+                        >
+                          <MoreVertical size={15} />
+                        </button>
+                      )}
+                      {openMenuId === conversation.id && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{ position: 'absolute', right: '8px', top: '48px', zIndex: 50, minWidth: '150px', borderRadius: '12px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', boxShadow: '0 10px 25px rgba(0,0,0,0.35)', padding: '4px', display: 'flex', flexDirection: 'column' }}
+                        >
+                          {onTogglePinChat && (
+                            <button type="button" onClick={() => { onTogglePinChat(conversation.id); setOpenMenuId(null); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: '13px', cursor: 'pointer', borderRadius: '8px', textAlign: 'left' }}>
+                              {isPinned ? <PinOff size={14} /> : <Pin size={14} />} {isPinned ? 'Unpin' : 'Pin chat'}
+                            </button>
+                          )}
+                          {onToggleMuteChat && (
+                            <button type="button" onClick={() => { onToggleMuteChat(conversation.id); setOpenMenuId(null); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: '13px', cursor: 'pointer', borderRadius: '8px', textAlign: 'left' }}>
+                              {isMuted ? <Bell size={14} /> : <BellOff size={14} />} {isMuted ? 'Unmute' : 'Mute'}
+                            </button>
+                          )}
+                          {onToggleArchiveChat && (
+                            <button type="button" onClick={() => { onToggleArchiveChat(conversation.id); setOpenMenuId(null); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: '13px', cursor: 'pointer', borderRadius: '8px', textAlign: 'left' }}>
+                              <Archive size={14} /> Archive
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Archived Chats Collapsible Section */}
+            {archivedRoomIds.size > 0 && (
+              <div style={{ marginTop: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowArchived((prev) => !prev)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '8px 12px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--text-muted)',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {showArchived ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                  <Archive size={14} />
+                  <span>Archived ({directConversations.filter((c) => archivedRoomIds.has(c.id)).length + groupConversations.filter((g) => archivedRoomIds.has(g.id)).length})</span>
+                </button>
+                {showArchived && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingLeft: '8px' }}>
+                    {groupConversations.filter((g) => archivedRoomIds.has(g.id)).map((group) => (
+                      <div key={group.id} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectGroup(group)}
+                          style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '10px', border: 'none', background: group.id === activeDirectConversationId ? 'var(--bg-card-hover)' : 'transparent', color: 'var(--text-secondary)', fontSize: '13.5px', cursor: 'pointer', textAlign: 'left' }}
+                        >
+                          <span>{group.icon || '👥'}</span>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{group.name}</span>
+                        </button>
+                        {onToggleArchiveChat && (
+                          <button type="button" onClick={() => onToggleArchiveChat(group.id)} style={{ padding: '4px 8px', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'transparent', color: 'var(--text-muted)', fontSize: '11px', cursor: 'pointer' }}>
+                            Unarchive
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {directConversations.filter((c) => archivedRoomIds.has(c.id)).map((conversation) => (
+                      <div key={conversation.id} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectDirectConversation(conversation)}
+                          style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '10px', border: 'none', background: conversation.id === activeDirectConversationId ? 'var(--bg-card-hover)' : 'transparent', color: 'var(--text-secondary)', fontSize: '13.5px', cursor: 'pointer', textAlign: 'left' }}
+                        >
+                          <Avatar src={conversation.peer.photoURL} name={conversation.peer.displayName} size="sm" />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conversation.peer.displayName}</span>
+                        </button>
+                        {onToggleArchiveChat && (
+                          <button type="button" onClick={() => onToggleArchiveChat(conversation.id)} style={{ padding: '4px 8px', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'transparent', color: 'var(--text-muted)', fontSize: '11px', cursor: 'pointer' }}>
+                            Unarchive
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </section>

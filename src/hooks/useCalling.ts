@@ -11,7 +11,8 @@ import {
 
 export function useCalling(
   currentUser: ChatUser | null,
-  addToast?: (message: string, type?: 'info' | 'success' | 'error') => void
+  addToast?: (message: string, type?: 'info' | 'success' | 'error') => void,
+  blockedUids?: Set<string>
 ) {
   const [activeCall, setActiveCall] = useState<CallSession | null>(null);
   const [incomingCall, setIncomingCall] = useState<CallSession | null>(null);
@@ -99,6 +100,12 @@ export function useCalling(
     if (!currentUser?.uid || currentUser.isAnonymous) return;
 
     const unsubscribe = callSignalingService.subscribeToIncomingCalls(currentUser.uid, (call) => {
+      if (blockedUids?.has(call.caller.uid)) {
+        void callSignalingService.updateCallStatus(call.id, 'rejected', {
+          endedReason: 'declined'
+        });
+        return;
+      }
       if (activeCallRef.current || incomingCallRef.current) {
         void callSignalingService.updateCallStatus(call.id, 'busy', {
           endedReason: 'busy',
@@ -194,6 +201,10 @@ export function useCalling(
     }
     if (peer.uid === currentUser.uid) {
       addToast?.('Cannot call yourself', 'error');
+      return;
+    }
+    if (blockedUids?.has(peer.uid)) {
+      addToast?.('Unblock this user to place a call.', 'error');
       return;
     }
     if (activeCallRef.current || incomingCallRef.current) {

@@ -888,7 +888,8 @@ input, textarea, select, button {
   font-size: 13px;
 }
 
-.status-tick.delivered {
+.status-tick.delivered,
+.status-tick.read {
   color: #38bdf8;
 }
 

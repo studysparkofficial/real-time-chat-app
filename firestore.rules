@@ -19,6 +19,10 @@ service cloud.firestore {
       return roomId.matches('^dm_.*$');
     }
 
+    function isGroupRoomId(roomId) {
+      return roomId.matches('^grp_.*$');
+    }
+
     function isDirectRoomMember(roomId) {
       let roomPath = /databases/$(database)/documents/rooms/$(roomId);
       return isFullMember()
@@ -29,8 +33,29 @@ service cloud.firestore {
         && get(roomPath).data.participants.hasAny([request.auth.uid]);
     }
 
+    function isGroupRoomMember(roomId) {
+      let roomPath = /databases/$(database)/documents/rooms/$(roomId);
+      return isFullMember()
+        && isGroupRoomId(roomId)
+        && exists(roomPath)
+        && get(roomPath).data.type == 'group'
+        && get(roomPath).data.participants is list
+        && get(roomPath).data.participants.hasAny([request.auth.uid]);
+    }
+
+    function isGroupAdmin(roomId) {
+      let roomPath = /databases/$(database)/documents/rooms/$(roomId);
+      return isGroupRoomMember(roomId)
+        && get(roomPath).data.admins is list
+        && get(roomPath).data.admins.hasAny([request.auth.uid]);
+    }
+
+    function isPrivateRoomMember(roomId) {
+      return isDirectRoomMember(roomId) || isGroupRoomMember(roomId);
+    }
+
     function canReadRoomMessages(roomId) {
-      return !isDirectRoomId(roomId) || isDirectRoomMember(roomId);
+      return (!isDirectRoomId(roomId) && !isGroupRoomId(roomId)) || isPrivateRoomMember(roomId);
     }
 
     // Message validation helpers.
@@ -98,58 +123,118 @@ service cloud.firestore {
         && (data.size() == 0 || !data.hasAny([senderUid]));
     }
 
-    // Conversation documents are created only for direct chats. Their message
-    // subcollections share the existing room message path so media downloads
-    // continue to use the same message-scoped S3 API.
+    // Conversation documents are created for direct chats and private groups.
     match /rooms/{roomId} {
       // A transaction may probe a deterministic ID before creating it. An
-      // existing direct room remains readable only to its two participants.
+      // existing direct or group room remains readable only to its participants.
       allow get: if isFullMember()
         && (!exists(/databases/$(database)/documents/rooms/$(roomId))
-          || isDirectRoomMember(roomId));
+          || isPrivateRoomMember(roomId));
       allow list: if isFullMember()
-        && resource.data.type == 'direct'
+        && resource.data.type in ['direct', 'group']
         && resource.data.participants is list
         && resource.data.participants.hasAny([request.auth.uid]);
 
-      allow create: if isFullMember()
-        && isDirectRoomId(roomId)
-        && request.resource.data.keys().hasOnly([
-          'type', 'participants', 'participantInfo', 'createdAt',
-          'lastMessage', 'lastMessageAt', 'lastSenderUid'
-        ])
-        && request.resource.data.type == 'direct'
-        && request.resource.data.participants is list
-        && request.resource.data.participants.size() == 2
-        && request.resource.data.participants[0] is string
-        && request.resource.data.participants[1] is string
-        && request.resource.data.participants[0] != request.resource.data.participants[1]
-        && request.resource.data.participants.hasAny([request.auth.uid])
-        && request.resource.data.participantInfo is map
-        && request.resource.data.participantInfo.keys().hasAll(request.resource.data.participants)
-        && request.resource.data.createdAt is int
-        && request.resource.data.lastMessage is string
-        && request.resource.data.lastMessageAt is int;
+      allow create: if isFullMember() && (
+        (isDirectRoomId(roomId)
+          && request.resource.data.keys().hasOnly([
+            'type', 'participants', 'participantInfo', 'createdAt',
+            'lastMessage', 'lastMessageAt', 'lastSenderUid'
+          ])
+          && request.resource.data.type == 'direct'
+          && request.resource.data.participants is list
+          && request.resource.data.participants.size() == 2
+          && request.resource.data.participants[0] is string
+          && request.resource.data.participants[1] is string
+          && request.resource.data.participants[0] != request.resource.data.participants[1]
+          && request.resource.data.participants.hasAny([request.auth.uid])
+          && request.resource.data.participantInfo is map
+          && request.resource.data.participantInfo.keys().hasAll(request.resource.data.participants)
+          && request.resource.data.createdAt is int
+          && request.resource.data.lastMessage is string
+          && request.resource.data.lastMessageAt is int)
+        || (isGroupRoomId(roomId)
+          && request.resource.data.keys().hasOnly([
+            'type', 'name', 'icon', 'topic', 'createdBy', 'admins',
+            'participants', 'participantInfo', 'createdAt',
+            'lastMessage', 'lastMessageAt', 'lastSenderUid'
+          ])
+          && request.resource.data.type == 'group'
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60
+          && request.resource.data.icon is string
+          && request.resource.data.icon.size() > 0
+          && request.resource.data.icon.size() <= 16
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.admins is list
+          && request.resource.data.admins.hasAny([request.auth.uid])
+          && request.resource.data.participants is list
+          && request.resource.data.participants.size() >= 2
+          && request.resource.data.participants.size() <= 100
+          && request.resource.data.participants.hasAny([request.auth.uid])
+          && request.resource.data.participantInfo is map
+          && request.resource.data.participantInfo.keys().hasAll(request.resource.data.participants)
+          && request.resource.data.createdAt is int
+          && request.resource.data.lastMessage is string
+          && request.resource.data.lastMessageAt is int)
+      );
 
-      // Participants can update only the latest-message preview. Membership,
-      // participant labels, and creation time remain fixed after creation.
-      allow update: if isFullMember()
-        && isDirectRoomId(roomId)
-        && resource.data.type == 'direct'
-        && resource.data.participants is list
-        && resource.data.participants.hasAny([request.auth.uid])
-        && request.resource.data.type == resource.data.type
-        && request.resource.data.participants == resource.data.participants
-        && request.resource.data.participantInfo == resource.data.participantInfo
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'lastMessage', 'lastMessageAt', 'lastSenderUid'
-        ])
-        && request.resource.data.lastMessage is string
-        && request.resource.data.lastMessage.size() <= 180
-        && request.resource.data.lastMessageAt is timestamp
-        && request.resource.data.lastMessageAt == request.time
-        && request.resource.data.lastSenderUid == request.auth.uid;
+      // Direct rooms: participants can update only the latest-message preview.
+      // Group rooms: any member can update latest-message preview or leave; admins can manage members/metadata.
+      allow update: if isFullMember() && (
+        (isDirectRoomId(roomId)
+          && resource.data.type == 'direct'
+          && resource.data.participants is list
+          && resource.data.participants.hasAny([request.auth.uid])
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.participants == resource.data.participants
+          && request.resource.data.participantInfo == resource.data.participantInfo
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'lastMessage', 'lastMessageAt', 'lastSenderUid'
+          ])
+          && request.resource.data.lastMessage is string
+          && request.resource.data.lastMessage.size() <= 180
+          && request.resource.data.lastMessageAt is timestamp
+          && request.resource.data.lastMessageAt == request.time
+          && request.resource.data.lastSenderUid == request.auth.uid)
+        || (isGroupRoomId(roomId)
+          && isGroupRoomMember(roomId)
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && (
+            (request.resource.data.participants == resource.data.participants
+              && request.resource.data.admins == resource.data.admins
+              && request.resource.data.participantInfo == resource.data.participantInfo
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'lastMessage', 'lastMessageAt', 'lastSenderUid'
+              ])
+              && request.resource.data.lastMessage is string
+              && request.resource.data.lastMessage.size() <= 180
+              && request.resource.data.lastMessageAt is timestamp
+              && request.resource.data.lastMessageAt == request.time
+              && request.resource.data.lastSenderUid == request.auth.uid)
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'participants', 'admins', 'participantInfo'
+              ])
+              && !request.resource.data.participants.hasAny([request.auth.uid])
+              && !request.resource.data.admins.hasAny([request.auth.uid]))
+            || (isGroupAdmin(roomId)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'name', 'icon', 'topic', 'participants', 'admins', 'participantInfo'
+              ])
+              && request.resource.data.name is string
+              && request.resource.data.name.size() > 0
+              && request.resource.data.name.size() <= 60
+              && request.resource.data.participants is list
+              && request.resource.data.participants.size() >= 1
+              && request.resource.data.participants.size() <= 100
+              && request.resource.data.admins is list
+              && request.resource.data.admins.size() >= 1)
+          ))
+      );
 
       allow delete: if false;
     }
@@ -199,8 +284,8 @@ service cloud.firestore {
     // Only direct-chat participants can see receipts. Each participant may
     // publish only their own last-read marker.
     match /rooms/{roomId}/read_receipts/{userKey} {
-      allow read: if isDirectRoomMember(roomId);
-      allow create, update: if isDirectRoomMember(roomId)
+      allow read: if isPrivateRoomMember(roomId);
+      allow create, update: if isPrivateRoomMember(roomId)
         && request.auth.uid == userKey
         && request.resource.data.keys().hasOnly(['lastReadAt'])
         && request.resource.data.lastReadAt is timestamp
@@ -210,13 +295,35 @@ service cloud.firestore {
 
     // Per-user read state is private and synced across the user's devices.
     match /user_private/{uid}/dm_state/{conversationId} {
-      allow read: if isOwner(uid) && isDirectRoomMember(conversationId);
+      allow read: if isOwner(uid) && isPrivateRoomMember(conversationId);
       allow create, update: if isOwner(uid)
-        && isDirectRoomMember(conversationId)
+        && isPrivateRoomMember(conversationId)
         && request.resource.data.keys().hasOnly(['lastReadAt'])
         && request.resource.data.lastReadAt is timestamp
         && request.resource.data.lastReadAt == request.time;
-      allow delete: if isOwner(uid) && isDirectRoomMember(conversationId);
+      allow delete: if isOwner(uid) && isPrivateRoomMember(conversationId);
+    }
+
+    match /user_private/{uid}/blocked_users/{targetUid} {
+      allow read, create, update, delete: if isOwner(uid);
+    }
+
+    match /user_private/{uid}/chat_preferences/{roomId} {
+      allow read, create, update, delete: if isOwner(uid);
+    }
+
+    match /user_reports/{reportId} {
+      allow create: if isFullMember()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reportedUid is string
+        && request.resource.data.reportedUid != request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 100
+        && (!hasField(request.resource.data, 'details')
+          || (request.resource.data.details is string && request.resource.data.details.size() <= 1000))
+        && request.resource.data.createdAt is int;
+      allow read, update, delete: if false;
     }
 
     // Notification records are created only by trusted Cloud Functions.

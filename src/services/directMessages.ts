@@ -1,9 +1,22 @@
 import { ChatUser, DirectConversationParticipant } from '../types/chat.types';
 
 export const DIRECT_CONVERSATION_PREFIX = 'dm_';
+export const GROUP_CONVERSATION_PREFIX = 'grp_';
 
 export function isDirectConversationId(id: string): boolean {
   return id.startsWith(DIRECT_CONVERSATION_PREFIX);
+}
+
+export function isGroupConversationId(id: string): boolean {
+  return id.startsWith(GROUP_CONVERSATION_PREFIX);
+}
+
+export function isPrivateConversationId(id: string): boolean {
+  return isDirectConversationId(id) || isGroupConversationId(id);
+}
+
+export function createGroupConversationId(): string {
+  return `${GROUP_CONVERSATION_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function getDirectConversationId(firstUid: string, secondUid: string): string {

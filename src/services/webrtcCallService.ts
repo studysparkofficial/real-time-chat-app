@@ -30,40 +30,66 @@ interface ActivePeer {
   iceRestartTimer: number | null;
 }
 
+const DEFAULT_STUN_URLS = ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'];
+
+function isValidIceUrl(url: string): boolean {
+  return /^(stuns?|turns?):[^\s]+$/i.test(url.trim());
+}
+
+function parseIceUrls(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((url) => url.trim())
+    .filter((url) => {
+      if (!url) return false;
+      if (!isValidIceUrl(url)) {
+        console.warn(`[WebRTC] Ignoring invalid ICE URL "${url}". Expected stun:, stuns:, turn:, or turns: prefix.`);
+        return false;
+      }
+      return true;
+    });
+}
+
 function rtcConfiguration(): RTCConfiguration {
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
   if (env?.VITE_WEBRTC_ICE_SERVERS_JSON) {
     try {
       const parsed = JSON.parse(env.VITE_WEBRTC_ICE_SERVERS_JSON) as RTCIceServer[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return {
-          iceServers: parsed,
-          iceCandidatePoolSize: 10,
-          bundlePolicy: 'max-bundle'
-        };
+        const validServers = parsed
+          .map((server) => {
+            const urls = Array.isArray(server.urls)
+              ? server.urls.map((u) => String(u).trim()).filter(isValidIceUrl)
+              : typeof server.urls === 'string' && isValidIceUrl(server.urls)
+                ? server.urls.trim()
+                : [];
+            return { ...server, urls };
+          })
+          .filter((server) => (Array.isArray(server.urls) ? server.urls.length > 0 : Boolean(server.urls)));
+
+        if (validServers.length > 0) {
+          return {
+            iceServers: validServers,
+            iceCandidatePoolSize: 10,
+            bundlePolicy: 'max-bundle'
+          };
+        }
       }
     } catch (error) {
       console.warn('[WebRTC] Invalid VITE_WEBRTC_ICE_SERVERS_JSON, falling back to STUN/TURN env vars:', error);
     }
   }
 
-  const configuredStun = env?.VITE_WEBRTC_STUN_URLS
-    ?.split(',')
-    .map((url) => url.trim())
-    .filter(Boolean);
+  const configuredStun = parseIceUrls(env?.VITE_WEBRTC_STUN_URLS);
 
   const iceServers: RTCIceServer[] = [{
-    urls: configuredStun?.length
-      ? configuredStun
-      : ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']
+    urls: configuredStun.length ? configuredStun : DEFAULT_STUN_URLS
   }];
 
-  const configuredTurn = env?.VITE_WEBRTC_TURN_URLS
-    ?.split(',')
-    .map((url) => url.trim())
-    .filter(Boolean);
+  const configuredTurn = parseIceUrls(env?.VITE_WEBRTC_TURN_URLS);
 
-  if (configuredTurn?.length) {
+  if (configuredTurn.length) {
     iceServers.push({
       urls: configuredTurn,
       ...(env?.VITE_WEBRTC_TURN_USERNAME ? { username: env.VITE_WEBRTC_TURN_USERNAME } : {}),
@@ -76,6 +102,20 @@ function rtcConfiguration(): RTCConfiguration {
     iceCandidatePoolSize: 10,
     bundlePolicy: 'max-bundle'
   };
+}
+
+function createPeerConnection(): RTCPeerConnection {
+  const config = rtcConfiguration();
+  try {
+    return new RTCPeerConnection(config);
+  } catch (error) {
+    console.warn('[WebRTC] Failed to construct RTCPeerConnection with configured ICE servers, falling back to default STUN:', error);
+    return new RTCPeerConnection({
+      iceServers: [{ urls: DEFAULT_STUN_URLS }],
+      iceCandidatePoolSize: 10,
+      bundlePolicy: 'max-bundle'
+    });
+  }
 }
 
 function candidateCollection(callId: string, role: 'caller' | 'callee'): string {
@@ -155,7 +195,7 @@ class WebRtcCallService {
       throw new Error('Call setup was canceled.');
     }
 
-    const peerConnection = new RTCPeerConnection(rtcConfiguration());
+    const peerConnection = createPeerConnection();
     const activePeer: ActivePeer = {
       peerConnection,
       localStream,

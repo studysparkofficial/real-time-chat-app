@@ -23,6 +23,7 @@ const DEFAULT_PREFS: UserPreferences = {
   theme: 'dark',
   soundEnabled: true,
   hapticsEnabled: true,
+  readReceiptsEnabled: true,
 };
 
 function getBrowserDeviceId(): string {

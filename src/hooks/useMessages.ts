@@ -26,7 +26,7 @@ import {
   MessageAttachment,
   MessageReplyReference
 } from '../types/chat.types';
-import { isDirectConversationId } from '../services/directMessages';
+import { isPrivateConversationId } from '../services/directMessages';
 
 function toMillis(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -119,7 +119,7 @@ async function persistMessage(message: ChatMessage): Promise<void> {
   const batch = writeBatch(db);
   batch.set(messageRef, firestoreMessagePayload(message));
 
-  if (isDirectConversationId(message.roomId)) {
+  if (isPrivateConversationId(message.roomId)) {
     const preview = (message.text || '').trim()
       || (message.attachment ? `📎 ${message.attachment.fileName || message.attachment.name || 'Attachment'}` : '');
     batch.update(doc(db, 'rooms', message.roomId), {
@@ -315,7 +315,7 @@ export function useMessages(
     let unsubscribe: (() => void) | null = null;
     let unsubscribeReadReceipts: (() => void) | null = null;
     let isCurrentRoom = true;
-    const isDirectMessage = isDirectConversationId(roomId);
+    const isDirectMessage = isPrivateConversationId(roomId);
     peerReadAtRef.current = 0;
     hasMountedRef.current = false;
     olderMessagesRef.current = [];
@@ -748,7 +748,7 @@ export function useMessages(
   const loadOlderMessages = useCallback(async () => {
     if (!currentUser?.uid || !oldestCursorRef.current || loadingOlderRef.current) return;
     const targetRoom = roomId;
-    const isDirectMessage = isDirectConversationId(targetRoom);
+    const isDirectMessage = isPrivateConversationId(targetRoom);
     loadingOlderRef.current = true;
     setLoadingOlder(true);
 

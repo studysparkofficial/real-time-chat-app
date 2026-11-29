@@ -22,12 +22,47 @@ export interface DirectConversationParticipant {
 
 export interface DirectConversation {
   id: string;
+  type?: 'direct' | 'group';
+  name?: string;
+  icon?: string;
+  topic?: string;
+  createdBy?: string;
+  admins?: string[];
   participants: string[];
   participantInfo: Record<string, DirectConversationParticipant>;
   lastMessage?: string;
   lastMessageAt?: number;
   lastSenderUid?: string;
   peer: ChatUser;
+}
+
+export interface GroupConversation {
+  id: string;
+  type: 'group';
+  name: string;
+  icon: string;
+  topic?: string;
+  createdBy: string;
+  admins: string[];
+  participants: string[];
+  participantInfo: Record<string, DirectConversationParticipant>;
+  lastMessage?: string;
+  lastMessageAt?: number;
+  lastSenderUid?: string;
+  createdAt: number;
+}
+
+export interface BlockedUser {
+  uid: string;
+  displayName: string;
+  photoURL?: string | null;
+  blockedAt: number;
+}
+
+export interface ChatItemPreference {
+  pinned?: boolean;
+  archived?: boolean;
+  updatedAt?: number;
 }
 
 export type MessageDeliveryStatus = 'sending' | 'sent' | 'delivered' | 'failed';
@@ -102,6 +137,7 @@ export interface UserPreferences {
   theme: 'dark' | 'light';
   soundEnabled: boolean;
   hapticsEnabled: boolean;
+  readReceiptsEnabled: boolean;
 }
 
 export type NotificationCategory = 'messages' | 'calls' | 'groups' | 'security' | 'system';
