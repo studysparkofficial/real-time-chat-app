@@ -3,6 +3,7 @@ import {
   Archive,
   Bell,
   BellOff,
+  Check,
   ChevronDown,
   ChevronRight,
   MessageSquare,
@@ -11,10 +12,11 @@ import {
   Pin,
   PinOff,
   Plus,
+  UserPlus,
   Users,
   X
 } from 'lucide-react';
-import { ChatRoom, ChatUser, DirectConversation, GroupConversation } from '../../types/chat.types';
+import { ChatRequest, ChatRoom, ChatUser, DirectConversation, GroupConversation } from '../../types/chat.types';
 import { Avatar } from '../common/Avatar';
 import { ChannelItem } from './ChannelItem';
 import { UserProfileBar } from './UserProfileBar';
@@ -42,6 +44,9 @@ interface ChannelsSidebarProps {
   onTogglePinChat?: (roomId: string) => void;
   onToggleArchiveChat?: (roomId: string) => void;
   onToggleMuteChat?: (roomId: string) => void;
+  incomingChatRequests?: ChatRequest[];
+  onAcceptChatRequest?: (req: ChatRequest) => void;
+  onDeclineChatRequest?: (req: ChatRequest) => void;
   isOpenMobile: boolean;
   isDesktopOpen: boolean;
   onCloseSidebar: () => void;
@@ -70,6 +75,9 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
   onTogglePinChat,
   onToggleArchiveChat,
   onToggleMuteChat,
+  incomingChatRequests = [],
+  onAcceptChatRequest,
+  onDeclineChatRequest,
   isOpenMobile,
   isDesktopOpen,
   onCloseSidebar
@@ -411,8 +419,80 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
           </section>
         )}
 
+        {currentUser && !currentUser.isAnonymous && incomingChatRequests.length > 0 && (
+          <section style={{ marginTop: '12px' }} aria-label="Chat requests">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '4px 12px 8px 12px',
+                color: '#f59e0b',
+                fontSize: '12px',
+                fontWeight: 800,
+                letterSpacing: '0.6px'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <UserPlus size={15} />
+                <span>CHAT REQUESTS ({incomingChatRequests.length})</span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {incomingChatRequests.map((req) => (
+                <div
+                  key={req.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '8px 10px',
+                    borderRadius: '12px',
+                    background: 'rgba(245, 158, 11, 0.08)',
+                    border: '1px solid rgba(245, 158, 11, 0.25)'
+                  }}
+                >
+                  <Avatar src={req.fromUser.photoURL} name={req.fromUser.displayName} size="sm" />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {req.fromUser.displayName}
+                    </div>
+                    <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                      Wants to chat with you
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    {onAcceptChatRequest && (
+                      <button
+                        type="button"
+                        onClick={() => onAcceptChatRequest(req)}
+                        title="Accept request"
+                        aria-label={`Accept chat request from ${req.fromUser.displayName}`}
+                        style={{ width: '30px', height: '30px', borderRadius: '8px', border: 'none', background: '#10b981', color: '#ffffff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                      >
+                        <Check size={15} />
+                      </button>
+                    )}
+                    {onDeclineChatRequest && (
+                      <button
+                        type="button"
+                        onClick={() => onDeclineChatRequest(req)}
+                        title="Decline request"
+                        aria-label={`Decline chat request from ${req.fromUser.displayName}`}
+                        style={{ width: '30px', height: '30px', borderRadius: '8px', border: 'none', background: 'rgba(239, 68, 68, 0.16)', color: '#ef4444', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                      >
+                        <X size={15} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {currentUser && (
-          <section style={{ marginTop: '12px' }} aria-label="Direct messages">
+          <section style={{ marginTop: '12px' }} aria-label="Personal chats">
             <div
               style={{
                 display: 'flex',
@@ -424,7 +504,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 700, letterSpacing: '0.6px' }}>
                 <MessageSquare size={15} />
-                <span>DIRECT MESSAGES</span>
+                <span>PERSONAL CHATS</span>
               </div>
               <button
                 type="button"

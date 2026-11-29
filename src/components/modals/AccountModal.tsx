@@ -12,7 +12,8 @@ import {
   Shield,
   Edit2,
   CheckCheck,
-  Ban
+  Ban,
+  Lock
 } from 'lucide-react';
 import { BlockedUser, ChatUser, UserPreferences, UserPresenceStatus } from '../../types/chat.types';
 import { Avatar } from '../common/Avatar';
@@ -28,6 +29,7 @@ interface AccountModalProps {
     photoURL?: string;
     bio?: string;
     status?: UserPresenceStatus;
+    isPrivate?: boolean;
   }) => Promise<void>;
   onUpdatePreferences: (prefs: Partial<UserPreferences>) => void;
   onLogout: () => Promise<void>;
@@ -68,6 +70,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [bio, setBio] = useState(currentUser?.bio || '');
   const [photoURL, setPhotoURL] = useState(currentUser?.photoURL || '👤');
   const [status, setStatus] = useState<UserPresenceStatus>(currentUser?.status || 'online');
+  const [isPrivate, setIsPrivate] = useState<boolean>(Boolean(currentUser?.isPrivate));
   const [customAvatarInput, setCustomAvatarInput] = useState('');
   const [copiedUid, setCopiedUid] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -93,7 +96,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         displayName: displayName.trim(),
         bio: bio.trim(),
         photoURL,
-        status
+        status,
+        isPrivate
       });
       onShowToast('JNUverse Profile updated!');
       onClose();
@@ -536,6 +540,37 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   type="checkbox"
                   checked={preferences.readReceiptsEnabled !== false}
                   onChange={(e) => onUpdatePreferences({ readReceiptsEnabled: e.target.checked })}
+                  style={{ cursor: 'pointer', width: '20px', height: '20px', flexShrink: 0 }}
+                />
+              </div>
+
+              {/* Profile Privacy Toggle (Public vs Private) */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  padding: '10px 14px',
+                  borderRadius: '12px',
+                  background: 'var(--bg-input)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '14px' }}>
+                  <Lock size={18} color="#f59e0b" style={{ marginTop: '2px', flexShrink: 0 }} />
+                  <div>
+                    <div>Private Profile (Require Chat Requests)</div>
+                    <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      {isPrivate
+                        ? 'Private: Others must send you a chat request before messaging you.'
+                        : 'Public: Anyone can view your profile and start a personal chat directly.'}
+                    </div>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={isPrivate}
+                  onChange={(e) => setIsPrivate(e.target.checked)}
                   style={{ cursor: 'pointer', width: '20px', height: '20px', flexShrink: 0 }}
                 />
               </div>

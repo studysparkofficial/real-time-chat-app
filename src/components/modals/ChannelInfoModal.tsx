@@ -11,6 +11,7 @@ interface ChannelInfoModalProps {
   latencyMs: number;
   currentUser?: ChatUser | null;
   onStartCall?: (peer: ChatUser, type: CallType) => void;
+  onViewProfile?: (peer: ChatUser) => void;
 }
 
 export const ChannelInfoModal: React.FC<ChannelInfoModalProps> = ({
@@ -20,7 +21,8 @@ export const ChannelInfoModal: React.FC<ChannelInfoModalProps> = ({
   onlineMembers,
   latencyMs,
   currentUser,
-  onStartCall
+  onStartCall,
+  onViewProfile
 }) => {
   if (!isOpen) return null;
 
@@ -229,7 +231,15 @@ export const ChannelInfoModal: React.FC<ChannelInfoModalProps> = ({
                     status={member.status}
                     size="sm"
                   />
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{ flex: 1, minWidth: 0, cursor: onViewProfile ? 'pointer' : undefined }}
+                    onClick={() => {
+                      if (!onViewProfile) return;
+                      onClose();
+                      onViewProfile(member);
+                    }}
+                    title={onViewProfile ? `View ${member.displayName}'s profile` : undefined}
+                  >
                     <div
                       style={{
                         fontSize: '14.5px',

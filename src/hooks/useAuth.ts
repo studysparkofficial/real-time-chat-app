@@ -3,6 +3,7 @@ import {
   auth,
   db,
   doc,
+  getDoc,
   setDoc,
   onAuthStateChanged,
   updateProfile,
@@ -137,21 +138,37 @@ export function useAuth() {
             const recordSession = httpsCallable(functions, 'recordNewSession');
             void recordSession({ deviceId: getBrowserDeviceId(), deviceLabel: browserDeviceLabel() })
               .catch((error) => console.warn('[Security] Session notification could not be recorded:', error));
-            void setDoc(
-              doc(db, 'user_profiles', fbUser.uid),
-              {
-                uid: fbUser.uid,
-                displayName: chatUser.displayName,
-                displayNameLower: chatUser.displayName.toLocaleLowerCase(),
-                photoURL: chatUser.photoURL || '👤',
-                isAnonymous: false,
-                status: 'online',
-                updatedAt: Date.now()
-              },
-              { merge: true }
-            ).catch((error) => {
-              console.warn('[Profiles] Profile sync failed:', error);
-            });
+            void getDoc(doc(db, 'user_profiles', fbUser.uid))
+              .then((profileSnap) => {
+                const profileData = profileSnap.exists() ? profileSnap.data() : null;
+                const resolvedBio = typeof profileData?.bio === 'string' && profileData.bio
+                  ? profileData.bio
+                  : chatUser.bio;
+                const resolvedPrivate = Boolean(profileData?.isPrivate);
+                if (profileData) {
+                  setUser((prev) => prev && prev.uid === fbUser.uid
+                    ? { ...prev, bio: resolvedBio, isPrivate: resolvedPrivate }
+                    : prev);
+                }
+                return setDoc(
+                  doc(db, 'user_profiles', fbUser.uid),
+                  {
+                    uid: fbUser.uid,
+                    displayName: chatUser.displayName,
+                    displayNameLower: chatUser.displayName.toLocaleLowerCase(),
+                    photoURL: chatUser.photoURL || '👤',
+                    isAnonymous: false,
+                    status: 'online',
+                    bio: resolvedBio || '',
+                    isPrivate: resolvedPrivate,
+                    updatedAt: Date.now()
+                  },
+                  { merge: true }
+                );
+              })
+              .catch((error) => {
+                console.warn('[Profiles] Profile sync failed:', error);
+              });
           }
         } else {
           setUser(readGuestSession());
@@ -239,7 +256,7 @@ export function useAuth() {
   }, [user]);
 
   const updateUserProfile = useCallback(
-    async (updates: { displayName?: string; photoURL?: string; bio?: string; status?: UserPresenceStatus }) => {
+    async (updates: { displayName?: string; photoURL?: string; bio?: string; status?: UserPresenceStatus; isPrivate?: boolean }) => {
       if (!auth.currentUser || !user || user.isAnonymous) return;
 
       const fbUpdates: { displayName?: string; photoURL?: string } = {};
@@ -266,6 +283,7 @@ export function useAuth() {
             photoURL: updatedUser.photoURL,
             status: updatedUser.status,
             bio: updatedUser.bio,
+            isPrivate: Boolean(updatedUser.isPrivate),
             lastSeen: Date.now()
           },
           { merge: true }
@@ -279,6 +297,8 @@ export function useAuth() {
             photoURL: updatedUser.photoURL,
             isAnonymous: Boolean(updatedUser.isAnonymous),
             status: updatedUser.status,
+            bio: updatedUser.bio || '',
+            isPrivate: Boolean(updatedUser.isPrivate),
             updatedAt: Date.now()
           },
           { merge: true }

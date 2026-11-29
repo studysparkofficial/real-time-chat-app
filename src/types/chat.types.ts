@@ -11,6 +11,18 @@ export interface ChatUser {
   hostel?: string; // JNU Hostel (Ganga, Yamuna, Jhelum, Sutlej, etc.)
   centre?: string; // School/Centre (SIS, SL, SSS, SPS, etc.)
   lastSeen?: number;
+  isPrivate?: boolean;
+}
+
+export interface ChatRequest {
+  id: string;
+  fromUid: string;
+  toUid: string;
+  fromUser: DirectConversationParticipant;
+  toUser: DirectConversationParticipant;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: number;
+  updatedAt?: number;
 }
 
 export interface DirectConversationParticipant {

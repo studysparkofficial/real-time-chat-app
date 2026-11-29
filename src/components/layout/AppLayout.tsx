@@ -12,6 +12,7 @@ import {
   ChatRoom,
   ChatUser,
   ChatMessage,
+  ChatRequest,
   MessageReplyReference,
   UserPreferences,
   DirectConversation,
@@ -42,6 +43,10 @@ interface AppLayoutProps {
   onToggleMuteChat?: (roomId: string) => void;
   onToggleBlockUser?: (peer: ChatUser) => void;
   onReportUser?: (peer: ChatUser) => void;
+  onViewProfile?: (user: ChatUser) => void;
+  incomingChatRequests?: ChatRequest[];
+  onAcceptChatRequest?: (req: ChatRequest) => void;
+  onDeclineChatRequest?: (req: ChatRequest) => void;
   currentUser: ChatUser | null;
   preferences: UserPreferences;
   onToggleTheme: () => void;
@@ -119,6 +124,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onToggleMuteChat,
   onToggleBlockUser,
   onReportUser,
+  onViewProfile,
+  incomingChatRequests,
+  onAcceptChatRequest,
+  onDeclineChatRequest,
   currentUser,
   preferences,
   onToggleTheme,
@@ -238,6 +247,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         onTogglePinChat={onTogglePinChat}
         onToggleArchiveChat={onToggleArchiveChat}
         onToggleMuteChat={onToggleMuteChat}
+        incomingChatRequests={incomingChatRequests}
+        onAcceptChatRequest={onAcceptChatRequest}
+        onDeclineChatRequest={onDeclineChatRequest}
         isOpenMobile={isSidebarOpenMobile}
         isDesktopOpen={isDesktopSidebarOpen}
         onCloseSidebar={handleCloseSidebar}
@@ -313,6 +325,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onDelete={onDeleteMessage}
             onImageClick={onImageClick}
             onCopySuccess={(txt) => onDismissToast(txt)}
+            onViewProfile={onViewProfile}
           />
         </ErrorBoundary>
 

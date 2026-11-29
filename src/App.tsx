@@ -10,6 +10,7 @@ import { NewDirectMessageModal } from './components/modals/NewDirectMessageModal
 import { CreateGroupModal } from './components/modals/CreateGroupModal';
 import { GroupInfoModal } from './components/modals/GroupInfoModal';
 import { ReportUserModal } from './components/modals/ReportUserModal';
+import { UserProfileModal } from './components/modals/UserProfileModal';
 import { ToastMessage } from './components/common/Toast';
 import { IncomingCallModal } from './components/calling/IncomingCallModal';
 import { OutgoingCallModal } from './components/calling/OutgoingCallModal';
@@ -28,12 +29,13 @@ import { useDirectMessages } from './hooks/useDirectMessages';
 import { useCalling } from './hooks/useCalling';
 import { useNotifications } from './hooks/useNotifications';
 import { useSafetyAndChatPrefs } from './hooks/useSafetyAndChatPrefs';
+import { useChatRequests } from './hooks/useChatRequests';
 
 import { db, collection, addDoc, onSnapshot } from './services/firebase';
 import { localCache } from './services/indexedDbCache';
 import { validateAttachment } from './services/s3Service';
-import { AppNotification, ChatRoom, ChatUser, DirectConversation, GroupConversation, MessageAttachment, MessageReplyReference } from './types/chat.types';
-import { isPrivateConversationId } from './services/directMessages';
+import { AppNotification, ChatRequest, ChatRoom, ChatUser, DirectConversation, GroupConversation, MessageAttachment, MessageReplyReference } from './types/chat.types';
+import { isPrivateConversationId, toChatUser } from './services/directMessages';
 
 // Official JNU Campus Channels
 const JNU_DEFAULT_ROOMS: ChatRoom[] = [
@@ -152,6 +154,7 @@ export const App: React.FC = () => {
   const [createGroupModalOpen, setCreateGroupModalOpen] = useState(false);
   const [groupInfoModalOpen, setGroupInfoModalOpen] = useState(false);
   const [reportTargetUser, setReportTargetUser] = useState<ChatUser | null>(null);
+  const [profileTargetUser, setProfileTargetUser] = useState<ChatUser | null>(null);
   const [newDirectMessageModalOpen, setNewDirectMessageModalOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxName, setLightboxName] = useState<string | undefined>(undefined);
@@ -264,6 +267,14 @@ export const App: React.FC = () => {
     togglePinChat,
     toggleArchiveChat
   } = useSafetyAndChatPrefs(currentUser);
+
+  const {
+    incomingRequests: incomingChatRequests,
+    pendingOutgoingToUids,
+    sendChatRequest,
+    acceptChatRequest,
+    declineChatRequest
+  } = useChatRequests(currentUser);
 
   // WebRTC calls use Firestore for call setup and ICE signaling.
   const {
@@ -409,6 +420,36 @@ export const App: React.FC = () => {
       addToast(`Blocked ${peer.displayName}`, 'info');
     }
   }, [blockedUids, blockUser, unblockUser, addToast]);
+
+  const handleSendChatRequest = useCallback(async (peer: ChatUser) => {
+    if (!currentUser || currentUser.isAnonymous) {
+      requireFullAuth('Sign in with Google to send chat requests.');
+      return;
+    }
+    await sendChatRequest(peer);
+    addToast(`Chat request sent to ${peer.displayName}`, 'success');
+  }, [currentUser, requireFullAuth, sendChatRequest, addToast]);
+
+  const handleAcceptChatRequest = useCallback(async (request: ChatRequest) => {
+    await acceptChatRequest(request);
+    const peer = toChatUser(request.fromUser);
+    const conversationId = await startConversation(peer);
+    setReplyTo(null);
+    setActiveDirectConversationId(conversationId);
+    setActiveDirectPeer(peer);
+    await markDirectConversationRead(conversationId);
+    addToast(`Accepted chat request from ${peer.displayName}`, 'success');
+  }, [acceptChatRequest, startConversation, markDirectConversationRead, addToast]);
+
+  const handleDeclineChatRequest = useCallback(async (request: ChatRequest) => {
+    await declineChatRequest(request);
+    addToast(`Declined chat request from ${request.fromUser.displayName}`, 'info');
+  }, [declineChatRequest, addToast]);
+
+  const existingConversationPeerUids = useMemo(
+    () => new Set(directConversations.map((c) => c.peer.uid)),
+    [directConversations]
+  );
 
   // 7. Presence Hook (Heartbeat, Typing Indicator debouncing, Stream Latency)
   const { onlineMembers, typingUsers, latencyMs, sendTyping } = usePresence(
@@ -738,6 +779,7 @@ export const App: React.FC = () => {
     createGroupModalOpen ||
     groupInfoModalOpen ||
     Boolean(reportTargetUser) ||
+    Boolean(profileTargetUser) ||
     newDirectMessageModalOpen ||
     installOnboardingOpen ||
     callHistoryModalOpen ||
@@ -792,6 +834,8 @@ export const App: React.FC = () => {
         setGroupInfoModalOpen(false);
       } else if (reportTargetUser) {
         setReportTargetUser(null);
+      } else if (profileTargetUser) {
+        setProfileTargetUser(null);
       } else if (newDirectMessageModalOpen) {
         setNewDirectMessageModalOpen(false);
       } else if (callHistoryModalOpen) {
@@ -856,6 +900,16 @@ export const App: React.FC = () => {
         onToggleMuteChat={(roomId) => void notificationState.toggleRoomMute(roomId)}
         onToggleBlockUser={(peer) => void handleToggleBlockUser(peer)}
         onReportUser={(peer) => setReportTargetUser(peer)}
+        onViewProfile={(user) => {
+          if (!currentUser || currentUser.isAnonymous) {
+            requireFullAuth('Sign in with Google to view member profiles.');
+            return;
+          }
+          setProfileTargetUser(user);
+        }}
+        incomingChatRequests={incomingChatRequests}
+        onAcceptChatRequest={(req) => void handleAcceptChatRequest(req)}
+        onDeclineChatRequest={(req) => void handleDeclineChatRequest(req)}
         currentUser={currentUser}
         preferences={preferences}
         onToggleTheme={handleToggleTheme}
@@ -988,6 +1042,13 @@ export const App: React.FC = () => {
         latencyMs={latencyMs}
         currentUser={currentUser}
         onStartCall={startCall}
+        onViewProfile={(user) => {
+          if (!currentUser || currentUser.isAnonymous) {
+            requireFullAuth('Sign in with Google to view member profiles.');
+            return;
+          }
+          setProfileTargetUser(user);
+        }}
       />
 
       <CreateChannelModal
@@ -1001,8 +1062,27 @@ export const App: React.FC = () => {
         isOpen={newDirectMessageModalOpen}
         currentUser={currentUser}
         onlineUsers={onlineMembers}
+        existingConversationPeerUids={existingConversationPeerUids}
+        pendingRequestToUids={pendingOutgoingToUids}
         onClose={() => setNewDirectMessageModalOpen(false)}
         onSelectUser={handleStartDirectConversation}
+        onSendChatRequest={handleSendChatRequest}
+      />
+
+      <UserProfileModal
+        isOpen={Boolean(profileTargetUser)}
+        onClose={() => setProfileTargetUser(null)}
+        targetUser={profileTargetUser}
+        currentUser={currentUser}
+        hasExistingConversation={Boolean(profileTargetUser && existingConversationPeerUids.has(profileTargetUser.uid))}
+        isRequestPending={Boolean(profileTargetUser && pendingOutgoingToUids.has(profileTargetUser.uid))}
+        isBlocked={Boolean(profileTargetUser && blockedUids.has(profileTargetUser.uid))}
+        onStartDirectChat={handleStartDirectConversation}
+        onSendChatRequest={handleSendChatRequest}
+        onStartVoiceCall={handleStartVoiceCall}
+        onStartVideoCall={handleStartVideoCall}
+        onToggleBlock={handleToggleBlockUser}
+        onReportUser={(peer) => setReportTargetUser(peer)}
       />
 
       <CreateGroupModal

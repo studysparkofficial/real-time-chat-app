@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, MessageCircle, Search, X } from 'lucide-react';
+import { Loader2, Lock, MessageCircle, Search, UserPlus, X } from 'lucide-react';
 import { ChatUser } from '../../types/chat.types';
 import { Avatar } from '../common/Avatar';
 import { collection, db, endAt, getDocs, limit, orderBy, query, startAt } from '../../services/firebase';
@@ -9,16 +9,22 @@ interface NewDirectMessageModalProps {
   isOpen: boolean;
   currentUser: ChatUser | null;
   onlineUsers: ChatUser[];
+  existingConversationPeerUids?: Set<string>;
+  pendingRequestToUids?: Set<string>;
   onClose: () => void;
   onSelectUser: (user: ChatUser) => Promise<void>;
+  onSendChatRequest?: (user: ChatUser) => Promise<void>;
 }
 
 export const NewDirectMessageModal: React.FC<NewDirectMessageModalProps> = ({
   isOpen,
   currentUser,
   onlineUsers,
+  existingConversationPeerUids,
+  pendingRequestToUids,
   onClose,
-  onSelectUser
+  onSelectUser,
+  onSendChatRequest
 }) => {
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<ChatUser[]>([]);
@@ -103,6 +109,16 @@ export const NewDirectMessageModal: React.FC<NewDirectMessageModalProps> = ({
     setBusyUid(user.uid);
     setError(null);
     try {
+      const hasExisting = existingConversationPeerUids?.has(user.uid);
+      if (user.isPrivate && !hasExisting && onSendChatRequest) {
+        if (pendingRequestToUids?.has(user.uid)) {
+          setBusyUid(null);
+          return;
+        }
+        await onSendChatRequest(user);
+        onClose();
+        return;
+      }
       await onSelectUser(user);
       onClose();
     } catch (selectError: unknown) {
@@ -206,13 +222,19 @@ export const NewDirectMessageModal: React.FC<NewDirectMessageModalProps> = ({
             >
               <Avatar src={user.photoURL} name={user.displayName} status={user.status} size="sm" />
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '14px', fontWeight: 700 }}>
-                  {user.displayName}{user.isAnonymous ? ' · Guest' : ''}
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '14px', fontWeight: 700 }}>
+                  <span>{user.displayName}{user.isAnonymous ? ' · Guest' : ''}</span>
+                  {user.isPrivate && <Lock size={12} color="#f59e0b" aria-label="Private profile" />}
                 </span>
                 <span style={{ display: 'block', marginTop: '2px', fontSize: '12px', color: 'var(--text-muted)' }}>
-                  {user.status === 'online' ? 'Online' : user.centre || user.bio || 'JNUverse member'}
+                  {user.isPrivate && !existingConversationPeerUids?.has(user.uid)
+                    ? (pendingRequestToUids?.has(user.uid) ? 'Chat request pending' : 'Private · Tap to send chat request')
+                    : (user.status === 'online' ? 'Online' : user.centre || user.bio || 'JNUverse member')}
                 </span>
               </span>
+              {user.isPrivate && !existingConversationPeerUids?.has(user.uid) && !pendingRequestToUids?.has(user.uid) && busyUid !== user.uid && (
+                <UserPlus size={16} color="#f59e0b" />
+              )}
               {busyUid === user.uid && <Loader2 className="animate-spin" size={17} color="var(--accent-primary)" />}
             </button>
           ))}

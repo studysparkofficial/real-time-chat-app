@@ -386,13 +386,37 @@ service cloud.firestore {
         && request.resource.data.uid == uid
         && request.resource.data.keys().hasOnly([
           'uid', 'displayName', 'displayNameLower', 'photoURL', 'isAnonymous',
-          'status', 'updatedAt'
+          'status', 'bio', 'isPrivate', 'updatedAt'
         ])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 80
         && request.resource.data.displayNameLower is string
-        && request.resource.data.displayNameLower.size() <= 80;
+        && request.resource.data.displayNameLower.size() <= 80
+        && (!hasField(request.resource.data, 'bio') || (request.resource.data.bio is string && request.resource.data.bio.size() <= 200))
+        && (!hasField(request.resource.data, 'isPrivate') || request.resource.data.isPrivate is bool);
       allow delete: if false;
+    }
+
+    // Telegram-style chat requests for users with private profiles
+    match /chat_requests/{requestId} {
+      allow read: if isFullMember()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid);
+      allow create: if isFullMember()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is int;
+      allow update: if isFullMember()
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid;
+      allow delete: if isFullMember()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid);
     }
 
     // Online users presence (authenticated full members only)

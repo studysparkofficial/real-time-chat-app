@@ -45,6 +45,7 @@ export function toChatUser(profile: Partial<ChatUser> & { uid: string }): ChatUs
     bio: profile.bio || '',
     hostel: profile.hostel,
     centre: profile.centre,
-    lastSeen: profile.lastSeen
+    lastSeen: profile.lastSeen,
+    isPrivate: Boolean(profile.isPrivate)
   };
 }

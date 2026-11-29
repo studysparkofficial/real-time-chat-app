@@ -33,6 +33,7 @@ interface MessageBubbleProps {
   onImageClick?: (url: string, fileName?: string) => void;
   onScrollToReply?: (replyId: string) => void;
   onCopySuccess?: (text: string) => void;
+  onViewProfile?: (user: ChatUser) => void;
 }
 
 const QUICK_REACTIONS = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '🎓', '☕'];
@@ -68,7 +69,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onDelete,
   onImageClick,
   onScrollToReply,
-  onCopySuccess
+  onCopySuccess,
+  onViewProfile
 }) => {
   const [showToolbar, setShowToolbar] = useState(false);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
@@ -430,12 +432,28 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       )}
       {/* Incoming avatar with status indicator */}
       {!isOutgoing && (
-        <Avatar
-          src={message.sender.photoURL}
-          name={message.sender.displayName}
-          size="sm"
-          className="incoming-avatar"
-        />
+        <div
+          onClick={(e) => {
+            if (!onViewProfile) return;
+            e.stopPropagation();
+            onViewProfile({
+              uid: message.sender.uid,
+              displayName: message.sender.displayName,
+              photoURL: message.sender.photoURL,
+              isAnonymous: message.sender.isAnonymous,
+              status: 'offline'
+            });
+          }}
+          style={{ cursor: onViewProfile ? 'pointer' : undefined }}
+          title={onViewProfile ? `View ${message.sender.displayName}'s profile` : undefined}
+        >
+          <Avatar
+            src={message.sender.photoURL}
+            name={message.sender.displayName}
+            size="sm"
+            className="incoming-avatar"
+          />
+        </div>
       )}
 
       {/* Bubble Container */}
@@ -484,7 +502,22 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
         {/* Sender Name for incoming messages */}
         {!isOutgoing && (
-          <div className="bubble-sender" style={{ color: senderColor }}>
+          <div
+            className="bubble-sender"
+            onClick={(e) => {
+              if (!onViewProfile) return;
+              e.stopPropagation();
+              onViewProfile({
+                uid: message.sender.uid,
+                displayName: message.sender.displayName,
+                photoURL: message.sender.photoURL,
+                isAnonymous: message.sender.isAnonymous,
+                status: 'offline'
+              });
+            }}
+            style={{ color: senderColor, cursor: onViewProfile ? 'pointer' : undefined }}
+            title={onViewProfile ? `View ${message.sender.displayName}'s profile` : undefined}
+          >
             {message.sender.displayName}
             {message.sender.isAnonymous && (
               <span

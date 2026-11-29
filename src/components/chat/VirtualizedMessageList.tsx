@@ -19,6 +19,7 @@ interface VirtualizedMessageListProps {
   onDelete: (messageId: string) => void;
   onImageClick: (url: string, fileName?: string) => void;
   onCopySuccess: (text: string) => void;
+  onViewProfile?: (user: ChatUser) => void;
 }
 
 export const VirtualizedMessageList: React.FC<VirtualizedMessageListProps> = ({
@@ -35,7 +36,8 @@ export const VirtualizedMessageList: React.FC<VirtualizedMessageListProps> = ({
   onReaction,
   onDelete,
   onImageClick,
-  onCopySuccess
+  onCopySuccess,
+  onViewProfile
 }) => {
   const parentRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef<boolean>(true);
@@ -262,6 +264,7 @@ export const VirtualizedMessageList: React.FC<VirtualizedMessageListProps> = ({
                 onImageClick={onImageClick}
                 onScrollToReply={handleScrollToReply}
                 onCopySuccess={onCopySuccess}
+                onViewProfile={onViewProfile}
               />
             </div>
           );

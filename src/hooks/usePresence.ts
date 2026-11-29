@@ -63,6 +63,7 @@ export function usePresence(currentUser: ChatUser | null, activeRoomId: string) 
             photoURL: currentUser.photoURL || '👤',
             status: currentUser.status || 'online',
             bio: currentUser.bio || 'Available',
+            isPrivate: Boolean(currentUser.isPrivate),
             lastSeen: Date.now()
           },
           { merge: true }
