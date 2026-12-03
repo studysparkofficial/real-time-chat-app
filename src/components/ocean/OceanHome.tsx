@@ -30,6 +30,7 @@ interface OceanHomeProps {
   onOpenControlCentre: () => void;
   onOpenCallHistory?: () => void;
   onOpenAccountModal: () => void;
+  onExplore3DReef?: () => void;
 }
 
 function getOceanGreeting(): { title: string; subtitle: string } {
@@ -76,7 +77,8 @@ export const OceanHome: React.FC<OceanHomeProps> = ({
   onOpenQuickSwitcher,
   onOpenControlCentre,
   onOpenCallHistory,
-  onOpenAccountModal
+  onOpenAccountModal,
+  onExplore3DReef
 }) => {
   const [segment, setSegment] = useState<'ocean' | 'corals' | 'jellyfish'>('ocean');
   const greeting = getOceanGreeting();
@@ -230,6 +232,17 @@ export const OceanHome: React.FC<OceanHomeProps> = ({
                   <Sparkles size={18} style={{ color: '#71EDDF' }} />
                   <span>Control Centre</span>
                 </button>
+                {onExplore3DReef && (
+                  <button
+                    type="button"
+                    onClick={onExplore3DReef}
+                    className="ocean-mini-tile"
+                    style={{ gridColumn: '1 / -1', borderColor: 'rgba(113, 237, 223, 0.35)', background: 'rgba(113, 237, 223, 0.12)' }}
+                  >
+                    <Compass size={18} style={{ color: '#71EDDF' }} />
+                    <span>Explore 3D Interactive Reef (WebGL)</span>
+                  </button>
+                )}
               </div>
             </div>
 

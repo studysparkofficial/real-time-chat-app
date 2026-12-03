@@ -221,10 +221,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [audioPrefs, setAudioPrefs] = useState<OceanAudioPreferences>(() => oceanAudio.getPreferences());
   const [controlCentreOpen, setControlCentreOpen] = useState(false);
   const [pulseSignal, setPulseSignal] = useState(0);
+  const [explore3DReef, setExplore3DReef] = useState(false);
 
   const handleChangeExperienceMode = (nextMode: ExperienceMode) => {
     setExperienceMode(nextMode);
     saveExperienceMode(nextMode);
+    if (nextMode !== 'immersive') setExplore3DReef(false);
   };
 
   const handleUpdateAudioPrefs = (next: Partial<OceanAudioPreferences>) => {
@@ -232,16 +234,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   const handleSelectRoomAndDive = (roomId: string) => {
+    setExplore3DReef(false);
     setActiveDestination('chat');
     onSelectRoom(roomId);
   };
 
   const handleSelectDirectAndDive = (conv: DirectConversation) => {
+    setExplore3DReef(false);
     setActiveDestination('chat');
     onSelectDirectConversation(conv);
   };
 
   const handleSelectGroupAndDive = (group: GroupConversation) => {
+    setExplore3DReef(false);
     setActiveDestination('chat');
     onSelectGroupConversation?.(group);
   };
@@ -352,7 +357,53 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         mode={experienceMode}
         theme={preferences.theme}
         pulseSignal={pulseSignal}
+        rooms={rooms}
+        directConversations={directConversations}
+        onSelectRoom={handleSelectRoomAndDive}
+        onSelectDirectConversation={handleSelectDirectAndDive}
+        interactiveReef={explore3DReef && activeDestination === 'ocean'}
       />
+      {explore3DReef && activeDestination === 'ocean' && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 50,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '8px 16px',
+            borderRadius: '9999px',
+            background: 'rgba(9, 36, 61, 0.85)',
+            backdropFilter: 'blur(18px)',
+            border: '1px solid rgba(113, 237, 223, 0.45)',
+            color: '#E5F7FF',
+            fontSize: '13px',
+            fontWeight: 600,
+            boxShadow: '0 12px 30px rgba(2, 11, 24, 0.6)'
+          }}
+        >
+          <span>Drag to orbit · Tap any 3D Coral, Pearl, or Jellyfish</span>
+          <button
+            type="button"
+            onClick={() => setExplore3DReef(false)}
+            style={{
+              padding: '5px 12px',
+              borderRadius: '9999px',
+              border: 'none',
+              background: '#71EDDF',
+              color: '#020B18',
+              fontWeight: 700,
+              fontSize: '12px',
+              cursor: 'pointer'
+            }}
+          >
+            Back to UI
+          </button>
+        </div>
+      )}
       <div className="pulse-app">
       {/* Offline Status Top Banner */}
       {!isOnline && (
@@ -604,7 +655,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
         {/* Virtualized Message Stream or The Ocean Home */}
         {activeDestination === 'ocean' ? (
-          <OceanHome
+          explore3DReef ? (
+            <div style={{ flex: 1, pointerEvents: 'none' }} />
+          ) : (
+            <OceanHome
             currentUser={currentUser}
             onlineCount={onlineCount}
             rooms={rooms}
@@ -625,7 +679,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onOpenControlCentre={() => setControlCentreOpen(true)}
             onOpenCallHistory={onOpenCallHistory}
             onOpenAccountModal={onOpenAccountModal}
+            onExplore3DReef={() => {
+              if (experienceMode !== 'immersive') {
+                handleChangeExperienceMode('immersive');
+              }
+              setExplore3DReef(true);
+            }}
           />
+          )
         ) : (
           <>
             <ErrorBoundary fallbackMessage="Unable to render message stream">

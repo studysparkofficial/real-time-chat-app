@@ -1,10 +1,19 @@
-import React, { useEffect, useRef } from 'react';
+import React, { Suspense, useEffect, useRef } from 'react';
 import { ExperienceMode } from '../../services/oceanAudio';
+import { ChatRoom, DirectConversation } from '../../types/chat.types';
+import { ErrorBoundary } from '../common/ErrorBoundary';
+
+const LazyOcean3DScene = React.lazy(() => import('./Ocean3DScene'));
 
 interface OceanEnvironmentProps {
   mode: ExperienceMode;
   theme: 'dark' | 'light';
   pulseSignal?: number;
+  rooms?: ChatRoom[];
+  directConversations?: DirectConversation[];
+  onSelectRoom?: (roomId: string) => void;
+  onSelectDirectConversation?: (conv: DirectConversation) => void;
+  interactiveReef?: boolean;
 }
 
 type TimePhase = 'morning' | 'afternoon' | 'evening' | 'night';
@@ -72,10 +81,18 @@ function getLightingColors(phase: TimePhase, theme: 'dark' | 'light') {
 export const OceanEnvironment: React.FC<OceanEnvironmentProps> = ({
   mode,
   theme,
-  pulseSignal = 0
+  pulseSignal = 0,
+  rooms = [],
+  directConversations = [],
+  onSelectRoom,
+  onSelectDirectConversation,
+  interactiveReef = false
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pulseGlowRef = useRef(0);
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   useEffect(() => {
     if (pulseSignal > 0) {
@@ -345,6 +362,39 @@ export const OceanEnvironment: React.FC<OceanEnvironmentProps> = ({
               : 'radial-gradient(circle at 25% 15%, #145D78 0%, #09243D 45%, #020B18 100%)'
         }}
       />
+    );
+  }
+
+  if (mode === 'immersive' && !prefersReduced) {
+    const fallbackCanvas = (
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 0,
+          pointerEvents: 'none',
+          background:
+            theme === 'light'
+              ? 'linear-gradient(180deg, #0ea5e9 0%, #0369a1 55%, #0c4a6e 100%)'
+              : 'radial-gradient(circle at 25% 15%, #145D78 0%, #09243D 45%, #020B18 100%)'
+        }}
+      />
+    );
+    return (
+      <ErrorBoundary fallback={fallbackCanvas}>
+        <Suspense fallback={fallbackCanvas}>
+          <LazyOcean3DScene
+            theme={theme}
+            pulseSignal={pulseSignal}
+            rooms={rooms}
+            directConversations={directConversations}
+            onSelectRoom={onSelectRoom}
+            onSelectDirectConversation={onSelectDirectConversation}
+            interactiveReef={interactiveReef}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
