@@ -16,8 +16,20 @@ import {
   Video,
   FileText,
   UploadCloud,
-  X
+  X,
+  Compass,
+  SlidersHorizontal
 } from 'lucide-react';
+import { OceanEnvironment } from '../ocean/OceanEnvironment';
+import { OceanHome } from '../ocean/OceanHome';
+import { ControlCentreModal } from '../ocean/ControlCentreModal';
+import {
+  ExperienceMode,
+  loadExperienceMode,
+  oceanAudio,
+  OceanAudioPreferences,
+  saveExperienceMode
+} from '../../services/oceanAudio';
 import { Header } from './Header';
 import { MobileDrawerBackdrop } from './MobileDrawerBackdrop';
 import { ChannelsSidebar } from '../sidebar/ChannelsSidebar';
@@ -199,11 +211,40 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onJumpMessageComplete
 }) => {
   const [activeNavTab, setActiveNavTab] = useState<'chats' | 'channels'>('chats');
+  const [activeDestination, setActiveDestination] = useState<'ocean' | 'chat'>('ocean');
   const [showInfoPane, setShowInfoPane] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
   const [quickSelectedIndex, setQuickSelectedIndex] = useState(0);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [experienceMode, setExperienceMode] = useState<ExperienceMode>(() => loadExperienceMode());
+  const [audioPrefs, setAudioPrefs] = useState<OceanAudioPreferences>(() => oceanAudio.getPreferences());
+  const [controlCentreOpen, setControlCentreOpen] = useState(false);
+  const [pulseSignal, setPulseSignal] = useState(0);
+
+  const handleChangeExperienceMode = (nextMode: ExperienceMode) => {
+    setExperienceMode(nextMode);
+    saveExperienceMode(nextMode);
+  };
+
+  const handleUpdateAudioPrefs = (next: Partial<OceanAudioPreferences>) => {
+    setAudioPrefs(oceanAudio.updatePreferences(next));
+  };
+
+  const handleSelectRoomAndDive = (roomId: string) => {
+    setActiveDestination('chat');
+    onSelectRoom(roomId);
+  };
+
+  const handleSelectDirectAndDive = (conv: DirectConversation) => {
+    setActiveDestination('chat');
+    onSelectDirectConversation(conv);
+  };
+
+  const handleSelectGroupAndDive = (group: GroupConversation) => {
+    setActiveDestination('chat');
+    onSelectGroupConversation?.(group);
+  };
 
   const handleToggleSidebar = () => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -264,7 +305,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           label: `# ${r.name}`,
           sub: 'Campus Channel',
           kind: 'channel',
-          onPick: () => onSelectRoom(r.id)
+          onPick: () => handleSelectRoomAndDive(r.id)
         });
       }
     });
@@ -274,9 +315,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         items.push({
           id: `grp-${g.id}`,
           label: g.name,
-          sub: `Private Group · ${g.participants.length} members`,
+          sub: `Secret Cave · ${g.participants.length} members`,
           kind: 'group',
-          onPick: () => onSelectGroupConversation?.(g)
+          onPick: () => handleSelectGroupAndDive(g)
         });
       }
     });
@@ -286,15 +327,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         items.push({
           id: `dm-${d.id}`,
           label: d.peer.displayName,
-          sub: d.peer.status === 'online' ? 'Online · Direct Message' : 'Direct Message',
+          sub: d.peer.status === 'online' ? 'Online · Jellyfish Garden' : 'Jellyfish Garden',
           kind: 'dm',
-          onPick: () => onSelectDirectConversation(d)
+          onPick: () => handleSelectDirectAndDive(d)
         });
       }
     });
 
     return items.slice(0, 12);
-  }, [quickQuery, rooms, groupConversations, directConversations, onSelectRoom, onSelectGroupConversation, onSelectDirectConversation]);
+  }, [quickQuery, rooms, groupConversations, directConversations]);
 
   const sharedAttachments = useMemo(
     () => messages.filter((m) => Boolean(m.attachment)).slice(-8).reverse(),
@@ -306,7 +347,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const isCurrentMuted = Boolean(mutedRoomIds?.has(activeConversationKey));
 
   return (
-    <div className="pulse-app">
+    <>
+      <OceanEnvironment
+        mode={experienceMode}
+        theme={preferences.theme}
+        pulseSignal={pulseSignal}
+      />
+      <div className="pulse-app">
       {/* Offline Status Top Banner */}
       {!isOnline && (
         <div className="offline-banner">
@@ -338,28 +385,40 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
           <button
             type="button"
-            className={`nav-rail-btn ${activeNavTab === 'chats' ? 'active' : ''}`}
-            onClick={() => {
-              setActiveNavTab('chats');
-              if (!isDesktopSidebarOpen) setIsDesktopSidebarOpen(true);
-            }}
-            title="All Chats & DMs"
+            className={`nav-rail-btn ${activeDestination === 'ocean' ? 'active' : ''}`}
+            onClick={() => setActiveDestination('ocean')}
+            title="The Ocean (Home)"
           >
-            <MessageSquare size={20} />
-            <span>Chats</span>
+            <Compass size={20} />
+            <span>Ocean</span>
           </button>
 
           <button
             type="button"
-            className={`nav-rail-btn ${activeNavTab === 'channels' ? 'active' : ''}`}
+            className={`nav-rail-btn ${activeDestination === 'chat' && activeNavTab === 'chats' ? 'active' : ''}`}
             onClick={() => {
+              setActiveDestination('chat');
+              setActiveNavTab('chats');
+              if (!isDesktopSidebarOpen) setIsDesktopSidebarOpen(true);
+            }}
+            title="Jellyfish Garden (Personal Messages)"
+          >
+            <MessageSquare size={20} />
+            <span>Garden</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-rail-btn ${activeDestination === 'chat' && activeNavTab === 'channels' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveDestination('chat');
               setActiveNavTab('channels');
               if (!isDesktopSidebarOpen) setIsDesktopSidebarOpen(true);
             }}
-            title="Campus Channels"
+            title="Coral Communities (Channels)"
           >
             <Hash size={20} />
-            <span>Channels</span>
+            <span>Corals</span>
           </button>
 
           {onOpenCallHistory && (
@@ -367,7 +426,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               type="button"
               className="nav-rail-btn"
               onClick={onOpenCallHistory}
-              title="Recent Calls"
+              title="Whale Sanctuary (Calls)"
             >
               <Phone size={20} />
               <span>Calls</span>
@@ -382,14 +441,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               setQuickQuery('');
               setQuickSelectedIndex(0);
             }}
-            title="Quick Jump (Ctrl+K)"
+            title="Explore Ocean (Ctrl+K)"
           >
             <Search size={20} />
-            <span>Jump</span>
+            <span>Explore</span>
           </button>
         </div>
 
         <div className="nav-rail-bottom">
+          <button
+            type="button"
+            className="nav-rail-btn"
+            onClick={() => setControlCentreOpen(true)}
+            title="Control Centre (Experience Mode & Audio)"
+          >
+            <SlidersHorizontal size={20} />
+            <span>Control</span>
+          </button>
+
           <button
             type="button"
             className="nav-rail-btn"
@@ -404,10 +473,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             type="button"
             className="nav-rail-btn"
             onClick={currentUser && !currentUser.isAnonymous ? onOpenAccountModal : onOpenAuthModal}
-            title="Account & Profile"
+            title="Personal Reef (Profile)"
           >
             <User size={20} />
-            <span>You</span>
+            <span>Reef</span>
           </button>
         </div>
       </nav>
@@ -416,13 +485,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       <ChannelsSidebar
         rooms={rooms}
         activeRoomId={activeRoom.id}
-        onSelectRoom={onSelectRoom}
+        onSelectRoom={handleSelectRoomAndDive}
         directConversations={directConversations}
         groupConversations={groupConversations}
         activeDirectConversationId={activeDirectConversationId}
         unreadDirectConversationIds={unreadDirectConversationIds}
-        onSelectDirectConversation={onSelectDirectConversation}
-        onSelectGroupConversation={onSelectGroupConversation}
+        onSelectDirectConversation={handleSelectDirectAndDive}
+        onSelectGroupConversation={handleSelectGroupAndDive}
         onOpenNewDirectMessage={onOpenNewDirectMessage}
         onOpenCreateGroup={onOpenCreateGroup}
         currentUser={currentUser}
@@ -443,8 +512,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         isDesktopOpen={isDesktopSidebarOpen}
         onCloseSidebar={handleCloseSidebar}
         activeNavTab={activeNavTab}
-        onChangeNavTab={setActiveNavTab}
+        onChangeNavTab={(tab) => {
+          setActiveNavTab(tab);
+          setActiveDestination('chat');
+        }}
         onOpenCallHistory={onOpenCallHistory}
+        onOpenOceanHome={() => setActiveDestination('ocean')}
       />
 
       {/* Main Chat Area */}
@@ -529,111 +602,144 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           </div>
         )}
 
-        {/* Virtualized Message Stream with Error Boundary */}
-        <ErrorBoundary fallbackMessage="Unable to render message stream">
-          <VirtualizedMessageList
-            messages={messages}
+        {/* Virtualized Message Stream or The Ocean Home */}
+        {activeDestination === 'ocean' ? (
+          <OceanHome
             currentUser={currentUser}
-            initialLoading={initialLoading}
-            hasMoreMessages={hasMoreMessages}
-            loadingOlder={loadingOlder}
-            onLoadOlder={onLoadOlder}
-            jumpToMessageId={jumpToMessageId}
-            onJumpMessageComplete={onJumpMessageComplete}
-            onRetry={onRetryMessage}
-            onReply={(msg) => {
-              if (currentUser?.isAnonymous) {
-                onOpenAuthModal();
-                return;
-              }
-              onSetReplyTo({
-                id: msg.id,
-                text: msg.text || (msg.attachment ? `[${msg.attachment.category}]` : ''),
-                senderName: msg.sender.displayName,
-                senderUid: msg.sender.uid
-              });
+            onlineCount={onlineCount}
+            rooms={rooms}
+            directConversations={directConversations}
+            groupConversations={groupConversations}
+            unreadCounts={unreadCounts}
+            unreadDirectConversationIds={unreadDirectConversationIds}
+            onSelectRoom={handleSelectRoomAndDive}
+            onSelectDirectConversation={handleSelectDirectAndDive}
+            onSelectGroupConversation={handleSelectGroupAndDive}
+            onOpenNewDirectMessage={onOpenNewDirectMessage}
+            onOpenCreateChannel={onOpenCreateChannel}
+            onOpenQuickSwitcher={() => {
+              setQuickSwitcherOpen(true);
+              setQuickQuery('');
+              setQuickSelectedIndex(0);
             }}
-            onReaction={onReaction}
-            onDelete={onDeleteMessage}
-            onImageClick={onImageClick}
-            onCopySuccess={(txt) => onDismissToast(txt)}
-            onViewProfile={onViewProfile}
+            onOpenControlCentre={() => setControlCentreOpen(true)}
+            onOpenCallHistory={onOpenCallHistory}
+            onOpenAccountModal={onOpenAccountModal}
           />
-        </ErrorBoundary>
+        ) : (
+          <>
+            <ErrorBoundary fallbackMessage="Unable to render message stream">
+              <VirtualizedMessageList
+                messages={messages}
+                currentUser={currentUser}
+                initialLoading={initialLoading}
+                hasMoreMessages={hasMoreMessages}
+                loadingOlder={loadingOlder}
+                onLoadOlder={onLoadOlder}
+                jumpToMessageId={jumpToMessageId}
+                onJumpMessageComplete={onJumpMessageComplete}
+                onRetry={onRetryMessage}
+                onReply={(msg) => {
+                  if (currentUser?.isAnonymous) {
+                    onOpenAuthModal();
+                    return;
+                  }
+                  onSetReplyTo({
+                    id: msg.id,
+                    text: msg.text || (msg.attachment ? `[${msg.attachment.category}]` : ''),
+                    senderName: msg.sender.displayName,
+                    senderUid: msg.sender.uid
+                  });
+                }}
+                onReaction={(messageId, emoji) => {
+                  oceanAudio.playWaterRipple();
+                  setPulseSignal((s) => s + 1);
+                  onReaction(messageId, emoji);
+                }}
+                onDelete={onDeleteMessage}
+                onImageClick={onImageClick}
+                onCopySuccess={(txt) => onDismissToast(txt)}
+                onViewProfile={onViewProfile}
+              />
+            </ErrorBoundary>
 
-        {/* Room Typing Indicator */}
-        <TypingIndicator typingUsers={typingUsers} />
+            {/* Room Typing Indicator */}
+            <TypingIndicator typingUsers={typingUsers} />
 
-        {/* WhatsApp-Style Pill Input Bar (or Blocked User Notice) */}
-        {isDirectPeerBlocked && activeDirectUser ? (
-          <div
-            style={{
-              padding: '14px 20px',
-              margin: '8px 16px 16px 16px',
-              borderRadius: '16px',
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              fontSize: '13.5px',
-              color: 'var(--text-primary)'
-            }}
-          >
-            <span>You blocked {activeDirectUser.displayName}. Unblock to send messages or call.</span>
-            {onToggleBlockUser && (
-              <button
-                type="button"
-                onClick={() => onToggleBlockUser(activeDirectUser)}
+            {/* WhatsApp-Style Pill Input Bar (or Blocked User Notice) */}
+            {isDirectPeerBlocked && activeDirectUser ? (
+              <div
                 style={{
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-secondary)',
-                  color: 'var(--text-primary)',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  flexShrink: 0
+                  padding: '14px 20px',
+                  margin: '8px 16px 16px 16px',
+                  borderRadius: '16px',
+                  background: 'rgba(239, 68, 68, 0.1)',
+                  border: '1px solid rgba(239, 68, 68, 0.25)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  fontSize: '13.5px',
+                  color: 'var(--text-primary)'
                 }}
               >
-                Unblock
-              </button>
+                <span>You blocked {activeDirectUser.displayName}. Unblock to send messages or call.</span>
+                {onToggleBlockUser && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleBlockUser(activeDirectUser)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-secondary)',
+                      color: 'var(--text-primary)',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    Unblock
+                  </button>
+                )}
+              </div>
+            ) : (
+              <ChatInputBar
+                key={activeDirectConversationId || activeRoom.id}
+                onSendMessage={async (txt, file, mentions) => {
+                  oceanAudio.playBubbleSend();
+                  setPulseSignal((s) => s + 1);
+                  await onSendMessage(txt, file, mentions);
+                  onSetReplyTo(null);
+                }}
+                mentionUsers={mentionUsers}
+                onTyping={onTyping}
+                replyTo={replyTo}
+                placeholder={
+                  activeGroup
+                    ? `Message ${activeGroup.name}…`
+                    : activeDirectUser
+                    ? `Message ${activeDirectUser.displayName}…`
+                    : 'Release a glowing bubble into #JNUverse…'
+                }
+                onCancelReply={() => onSetReplyTo(null)}
+                stagedFile={stagedFile}
+                stagedPreview={stagedPreview}
+                isUploading={isUploading}
+                uploadError={uploadError}
+                isRecording={isRecording}
+                recordingSeconds={recordingSeconds}
+                onStageFile={onStageFile}
+                onClearStagedFile={onClearStagedFile}
+                onClipboardPaste={onClipboardPaste}
+                onStartRecording={onStartRecording}
+                onStopRecording={onStopRecording}
+                onCancelRecording={onCancelRecording}
+                isReadOnlyGuest={Boolean(currentUser?.isAnonymous)}
+                onRequireAuth={onOpenAuthModal}
+              />
             )}
-          </div>
-        ) : (
-          <ChatInputBar
-            key={activeDirectConversationId || activeRoom.id}
-            onSendMessage={async (txt, file, mentions) => {
-              await onSendMessage(txt, file, mentions);
-              onSetReplyTo(null);
-            }}
-            mentionUsers={mentionUsers}
-            onTyping={onTyping}
-            replyTo={replyTo}
-            placeholder={
-              activeGroup
-                ? `Message ${activeGroup.name}…`
-                : activeDirectUser
-                ? `Message ${activeDirectUser.displayName}…`
-                : 'Message #JNUverse… (paste photos or press Enter)'
-            }
-            onCancelReply={() => onSetReplyTo(null)}
-            stagedFile={stagedFile}
-            stagedPreview={stagedPreview}
-            isUploading={isUploading}
-            uploadError={uploadError}
-            isRecording={isRecording}
-            recordingSeconds={recordingSeconds}
-            onStageFile={onStageFile}
-            onClearStagedFile={onClearStagedFile}
-            onClipboardPaste={onClipboardPaste}
-            onStartRecording={onStartRecording}
-            onStopRecording={onStopRecording}
-            onCancelRecording={onCancelRecording}
-            isReadOnlyGuest={Boolean(currentUser?.isAnonymous)}
-            onRequireAuth={onOpenAuthModal}
-          />
+          </>
         )}
       </main>
 
@@ -814,8 +920,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         </div>
       )}
 
+      {/* Ocean Control Centre (Experience Modes & Ambient Audio) */}
+      <ControlCentreModal
+        isOpen={controlCentreOpen}
+        onClose={() => setControlCentreOpen(false)}
+        experienceMode={experienceMode}
+        onChangeExperienceMode={handleChangeExperienceMode}
+        audioPrefs={audioPrefs}
+        onUpdateAudioPrefs={handleUpdateAudioPrefs}
+        theme={preferences.theme}
+        onToggleTheme={onToggleTheme}
+      />
+
       {/* Global Toast Alerts */}
       <ToastContainer toasts={toasts} onDismiss={onDismissToast} />
     </div>
+    </>
   );
 };

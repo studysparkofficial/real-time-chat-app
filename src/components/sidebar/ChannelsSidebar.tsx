@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Compass,
   MessageSquare,
   MessageSquarePlus,
   MoreVertical,
@@ -56,6 +57,7 @@ interface ChannelsSidebarProps {
   activeNavTab?: 'chats' | 'channels';
   onChangeNavTab?: (tab: 'chats' | 'channels') => void;
   onOpenCallHistory?: () => void;
+  onOpenOceanHome?: () => void;
 }
 
 export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
@@ -89,7 +91,8 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
   onCloseSidebar,
   activeNavTab = 'chats',
   onChangeNavTab,
-  onOpenCallHistory
+  onOpenCallHistory,
+  onOpenOceanHome
 }) => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -344,7 +347,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
           }}
         >
           <MessageSquare size={15} />
-          <span>CAMPUS CHANNELS</span>
+          <span>CORAL COMMUNITIES</span>
         </div>
 
         {filteredRooms.map((room) => (
@@ -370,7 +373,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 700, letterSpacing: '0.6px' }}>
                 <Users size={15} />
-                <span>PRIVATE GROUPS</span>
+                <span>SECRET CAVES</span>
               </div>
               {onOpenCreateGroup && (
                 <button
@@ -582,7 +585,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 700, letterSpacing: '0.6px' }}>
                 <MessageSquare size={15} />
-                <span>PERSONAL CHATS</span>
+                <span>JELLYFISH GARDEN</span>
               </div>
               <button
                 type="button"
@@ -781,8 +784,22 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
         onOpenAuthModal={handleOpenAuth}
       />
 
-      {/* Android Material You Bottom Navigation Bar */}
-      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+      {/* Android Floating Glass Pill Bottom Navigation */}
+      <nav className="mobile-bottom-nav" aria-label="Ocean navigation">
+        <button
+          type="button"
+          className="mobile-bottom-tab"
+          onClick={() => {
+            if (onOpenOceanHome) onOpenOceanHome();
+            if (isOpenMobile) onCloseSidebar();
+          }}
+        >
+          <span className="mobile-bottom-tab-pill">
+            <Compass size={18} />
+          </span>
+          <span>Ocean</span>
+        </button>
+
         <button
           type="button"
           className={`mobile-bottom-tab ${activeNavTab === 'chats' ? 'active' : ''}`}
@@ -794,7 +811,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
           <span className="mobile-bottom-tab-pill">
             <MessageSquare size={18} />
           </span>
-          <span>Chats</span>
+          <span>Garden</span>
         </button>
 
         <button
@@ -808,7 +825,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
           <span className="mobile-bottom-tab-pill">
             <Users size={18} />
           </span>
-          <span>Channels</span>
+          <span>Corals</span>
         </button>
 
         <button
@@ -832,7 +849,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
           <span className="mobile-bottom-tab-pill">
             <User size={18} />
           </span>
-          <span>You</span>
+          <span>Reef</span>
         </button>
       </nav>
     </aside>

@@ -1,94 +1,97 @@
 /* JNUverse — Jawaharlal Nehru University Campus Real-Time Hub Design System */
 :root {
-  /* Material You OLED Dark & JNU Accent */
-  --bg-primary: #0b0f14;
-  --bg-secondary: #121821;
-  --bg-tertiary: #1a222e;
-  --bg-rail: #0e131b;
-  --bg-card: rgba(18, 24, 33, 0.88);
-  --bg-card-hover: rgba(34, 44, 59, 0.72);
-  --bg-input: #161e29;
+  /* Immersive Ocean Universe — Deep Abyss & Bioluminescent Palette */
+  --bg-primary: #020b18;
+  --bg-secondary: rgba(9, 36, 61, 0.72);
+  --bg-tertiary: rgba(20, 93, 120, 0.34);
+  --bg-rail: rgba(2, 11, 24, 0.78);
+  --bg-card: rgba(9, 36, 61, 0.62);
+  --bg-card-hover: rgba(20, 93, 120, 0.48);
+  --bg-input: rgba(9, 36, 61, 0.68);
 
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-focus: #3b82f6;
+  --border-color: rgba(113, 237, 223, 0.16);
+  --border-focus: #71eddf;
 
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-inverse: #0b0f14;
+  --text-primary: #e5f7ff;
+  --text-secondary: #9cd4e8;
+  --text-muted: #6ca4bc;
+  --text-inverse: #020b18;
 
-  --accent-primary: #3b82f6;
-  --accent-secondary: #2563eb;
-  --accent-soft: rgba(59, 130, 246, 0.16);
-  --accent-soft-text: #93c5fd;
-  --accent-gold: #f59e0b;
-  --accent-gold-hover: #d97706;
-  --accent-gradient: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-  --accent-gradient-hover: linear-gradient(135deg, #60a5fa 0%, #2563eb 100%);
+  --accent-primary: #71eddf;
+  --accent-secondary: #145d78;
+  --accent-soft: rgba(113, 237, 223, 0.16);
+  --accent-soft-text: #71eddf;
+  --accent-purple: #b19cff;
+  --accent-coral: #ff7597;
+  --accent-gold: #71eddf;
+  --accent-gold-hover: #52d8c9;
+  --accent-gradient: linear-gradient(135deg, #145d78 0%, #09243d 100%);
+  --accent-gradient-hover: linear-gradient(135deg, #71eddf 0%, #145d78 100%);
 
-  --bubble-outgoing: #1d4ed8;
-  --bubble-outgoing-text: #ffffff;
-  --bubble-incoming: #18202c;
-  --bubble-incoming-text: #f1f5f9;
+  --bubble-outgoing: linear-gradient(135deg, rgba(20, 93, 120, 0.88) 0%, rgba(9, 36, 61, 0.92) 100%);
+  --bubble-outgoing-text: #e5f7ff;
+  --bubble-incoming: rgba(9, 36, 61, 0.74);
+  --bubble-incoming-text: #e5f7ff;
 
-  --status-online: #10b981;
-  --status-away: #f59e0b;
-  --status-busy: #ef4444;
-  --status-offline: #64748b;
+  --status-online: #71eddf;
+  --status-away: #b19cff;
+  --status-busy: #ff7597;
+  --status-offline: #6ca4bc;
 
-  --danger-color: #ef4444;
+  --danger-color: #ff7597;
   --warning-color: #f59e0b;
-  --success-color: #10b981;
+  --success-color: #71eddf;
 
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.22);
-  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.45);
-  --shadow-xl: 0 20px 36px -6px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 2px 8px rgba(2, 11, 24, 0.35);
+  --shadow-md: 0 8px 24px rgba(2, 11, 24, 0.45);
+  --shadow-lg: 0 16px 36px rgba(2, 11, 24, 0.55);
+  --shadow-xl: 0 24px 48px rgba(2, 11, 24, 0.65);
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Sora', 'Space Grotesk', 'Inter', sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Menlo, monospace;
 
   --sidebar-width: 300px;
-  --rail-width: 68px;
+  --rail-width: 72px;
   --header-height: 64px;
   --mobile-touch-target: 48px;
-  --transition-fast: 0.15s ease;
+  --transition-fast: 0.16s ease;
   --transition-normal: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 [data-theme="light"] {
-  --bg-primary: #f4f7fb;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #edf2f9;
-  --bg-rail: #eaf0f8;
-  --bg-card: rgba(255, 255, 255, 0.94);
-  --bg-card-hover: rgba(226, 232, 240, 0.72);
-  --bg-input: #eff4fb;
+  --bg-primary: #0ea5e9;
+  --bg-secondary: rgba(229, 247, 255, 0.84);
+  --bg-tertiary: rgba(186, 230, 253, 0.72);
+  --bg-rail: rgba(224, 242, 254, 0.88);
+  --bg-card: rgba(255, 255, 255, 0.82);
+  --bg-card-hover: rgba(224, 242, 254, 0.92);
+  --bg-input: rgba(255, 255, 255, 0.86);
 
-  --border-color: rgba(15, 23, 42, 0.08);
-  --border-focus: #2563eb;
+  --border-color: rgba(14, 116, 144, 0.18);
+  --border-focus: #0284c7;
 
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-primary: #082f49;
+  --text-secondary: #0c4a6e;
+  --text-muted: #0369a1;
   --text-inverse: #ffffff;
 
-  --accent-primary: #2563eb;
-  --accent-secondary: #1d4ed8;
-  --accent-soft: rgba(37, 99, 235, 0.12);
-  --accent-soft-text: #1d4ed8;
-  --accent-gradient: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  --accent-gradient-hover: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  --accent-primary: #0284c7;
+  --accent-secondary: #0369a1;
+  --accent-soft: rgba(2, 132, 199, 0.14);
+  --accent-soft-text: #0369a1;
+  --accent-gradient: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  --accent-gradient-hover: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
 
-  --bubble-outgoing: #2563eb;
+  --bubble-outgoing: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
   --bubble-outgoing-text: #ffffff;
-  --bubble-incoming: #ffffff;
-  --bubble-incoming-text: #0f172a;
+  --bubble-incoming: rgba(255, 255, 255, 0.9);
+  --bubble-incoming-text: #082f49;
 
-  --shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 4px 10px -2px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 10px 20px -4px rgba(15, 23, 42, 0.1);
-  --shadow-xl: 0 20px 30px -6px rgba(15, 23, 42, 0.14);
+  --shadow-sm: 0 2px 8px rgba(8, 47, 73, 0.08);
+  --shadow-md: 0 6px 18px rgba(8, 47, 73, 0.12);
+  --shadow-lg: 0 14px 28px rgba(8, 47, 73, 0.14);
+  --shadow-xl: 0 20px 38px rgba(8, 47, 73, 0.18);
 }
 
 /* Base Reset & Android Viewport Adjustments */
@@ -167,10 +170,10 @@ input, textarea, select, button {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  background-color: #070b14;
-  background-color: var(--bg-primary);
+  background-color: transparent;
   position: relative;
   overflow: hidden;
+  z-index: 1;
 }
 
 /* Offline Banner */
@@ -293,8 +296,7 @@ input, textarea, select, button {
   min-height: 0;
   overflow: hidden;
   position: relative;
-  background-color: #070b14;
-  background-color: var(--bg-primary);
+  background-color: transparent;
 }
 
 /* Header */
@@ -304,6 +306,8 @@ input, textarea, select, button {
   flex-shrink: 0;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-secondary);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2091,6 +2095,392 @@ input, textarea, select {
   align-items: center;
   justify-content: center;
   pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   6. IMMERSIVE OCEAN UNIVERSE — GLASSMORPHISM, HOME, PEARLS & FLOATING NAV
+   -------------------------------------------------------------------------- */
+
+.sidebar-container,
+.nav-rail,
+.right-info-pane,
+.ocean-glass-modal {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.message-bubble {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.message-bubble.outgoing {
+  border: 1px solid rgba(113, 237, 223, 0.25);
+  box-shadow: 0 6px 20px rgba(2, 11, 24, 0.35), 0 0 18px rgba(113, 237, 223, 0.08);
+}
+
+.message-bubble.incoming {
+  border: 1px solid rgba(229, 247, 255, 0.14);
+  box-shadow: 0 6px 20px rgba(2, 11, 24, 0.28);
+}
+
+/* Floating Glass Pill Bottom Nav (Matching Reference Aesthetic) */
+@media (max-width: 767.98px) {
+  .mobile-bottom-nav {
+    margin: 6px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+    padding: 6px 8px;
+    border-radius: 9999px;
+    background: rgba(9, 36, 61, 0.82);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(229, 247, 255, 0.16);
+    box-shadow: 0 12px 30px rgba(2, 11, 24, 0.55);
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .mobile-bottom-tab-pill {
+    width: 44px;
+    height: 36px;
+    border-radius: 9999px;
+  }
+
+  .mobile-bottom-tab.active .mobile-bottom-tab-pill {
+    background: #e5f7ff;
+    color: #020b18;
+    box-shadow: 0 0 16px rgba(113, 237, 223, 0.5);
+  }
+
+  .mobile-bottom-tab span:last-child {
+    font-size: 10.5px;
+  }
+}
+
+/* The Ocean — Home Screen */
+.ocean-home-scroll {
+  flex: 1 1 0%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 18px 28px 18px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ocean-home-inner {
+  max-width: 920px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ocean-home-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ocean-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background: rgba(113, 237, 223, 0.12);
+  border: 1px solid rgba(113, 237, 223, 0.25);
+  color: var(--accent-primary);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.ocean-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #71eddf;
+  box-shadow: 0 0 10px #71eddf;
+}
+
+.ocean-home-greeting {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3.2vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.ocean-home-sub {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+.ocean-circle-btn {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(229, 247, 255, 0.18);
+  background: rgba(9, 36, 61, 0.58);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform var(--transition-fast), background var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.ocean-circle-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(20, 93, 120, 0.65);
+}
+
+/* Floating Pearls Row */
+.ocean-pearls-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 2px 8px 2px;
+  scrollbar-width: none;
+}
+
+.ocean-pearls-row::-webkit-scrollbar {
+  display: none;
+}
+
+.ocean-pearl-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  min-width: 62px;
+}
+
+.ocean-pearl-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(113, 237, 223, 0.45), rgba(177, 156, 255, 0.45));
+  transition: transform var(--transition-fast);
+}
+
+.ocean-pearl-ring.add {
+  background: rgba(9, 36, 61, 0.65);
+  border: 1.5px dashed rgba(229, 247, 255, 0.35);
+  color: var(--text-primary);
+}
+
+.ocean-pearl-ring.unread {
+  background: linear-gradient(135deg, #71eddf, #ff7597);
+  box-shadow: 0 0 16px rgba(113, 237, 223, 0.42);
+}
+
+.ocean-pearl-item:hover .ocean-pearl-ring {
+  transform: scale(1.06);
+}
+
+.ocean-pearl-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  max-width: 66px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Segmented Glass Pill Tabs */
+.ocean-segmented-tabs {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 9999px;
+  background: rgba(9, 36, 61, 0.56);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(229, 247, 255, 0.14);
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ocean-segmented-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ocean-segment-btn {
+  flex: 1;
+  min-width: fit-content;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.ocean-segment-btn.active {
+  background: #e5f7ff;
+  color: #020b18;
+  box-shadow: 0 4px 14px rgba(113, 237, 223, 0.28);
+}
+
+/* Ocean Cards Grid */
+.ocean-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 16px;
+}
+
+.ocean-glass-card {
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-color);
+  border-radius: 24px;
+  padding: 18px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ocean-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ocean-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ocean-pill-action {
+  padding: 6px 12px;
+  border-radius: 9999px;
+  border: 1px solid rgba(229, 247, 255, 0.18);
+  background: rgba(229, 247, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.ocean-pill-action:hover {
+  background: rgba(113, 237, 223, 0.2);
+}
+
+.ocean-quick-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.ocean-mini-tile {
+  min-height: 54px;
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid var(--border-color);
+  background: rgba(2, 11, 24, 0.34);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.ocean-mini-tile:hover {
+  transform: translateY(-1px);
+  background: rgba(20, 93, 120, 0.42);
+}
+
+.ocean-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ocean-list-row {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  background: rgba(2, 11, 24, 0.28);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.ocean-list-row:hover {
+  background: rgba(20, 93, 120, 0.36);
+  border-color: rgba(113, 237, 223, 0.25);
+}
+
+.ocean-coral-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  border: 1.5px solid;
+  background: rgba(2, 11, 24, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ocean-unread-glow {
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background: #71eddf;
+  color: #020b18;
+  font-size: 11.5px;
+  font-weight: 800;
+  box-shadow: 0 0 12px rgba(113, 237, 223, 0.45);
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 
