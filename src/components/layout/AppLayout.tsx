@@ -1,5 +1,23 @@
-import React from 'react';
-import { Download, Smartphone, WifiOff } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Download,
+  Smartphone,
+  WifiOff,
+  MessageSquare,
+  Hash,
+  Phone,
+  Search,
+  Sun,
+  Moon,
+  User,
+  Pin,
+  BellOff,
+  Bell,
+  Video,
+  FileText,
+  UploadCloud,
+  X
+} from 'lucide-react';
 import { Header } from './Header';
 import { MobileDrawerBackdrop } from './MobileDrawerBackdrop';
 import { ChannelsSidebar } from '../sidebar/ChannelsSidebar';
@@ -180,6 +198,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   jumpToMessageId,
   onJumpMessageComplete
 }) => {
+  const [activeNavTab, setActiveNavTab] = useState<'chats' | 'channels'>('chats');
+  const [showInfoPane, setShowInfoPane] = useState(false);
+  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [quickSelectedIndex, setQuickSelectedIndex] = useState(0);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+
   const handleToggleSidebar = () => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setIsSidebarOpenMobile(!isSidebarOpenMobile);
@@ -196,7 +221,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     const handleResize = () => {
       if (typeof window !== 'undefined' && window.innerWidth >= 768 && isSidebarOpenMobile) {
         setIsSidebarOpenMobile(false);
@@ -205,6 +230,80 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, [isSidebarOpenMobile, setIsSidebarOpenMobile]);
+
+  // Ctrl+K / Cmd+K Quick Switcher shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSwitcherOpen((prev) => !prev);
+        setQuickQuery('');
+        setQuickSelectedIndex(0);
+      } else if (e.key === 'Escape' && quickSwitcherOpen) {
+        setQuickSwitcherOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [quickSwitcherOpen]);
+
+  const quickSwitcherItems = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    const items: Array<{
+      id: string;
+      label: string;
+      sub: string;
+      kind: 'channel' | 'dm' | 'group';
+      onPick: () => void;
+    }> = [];
+
+    rooms.forEach((r) => {
+      if (!q || r.name.toLowerCase().includes(q)) {
+        items.push({
+          id: `room-${r.id}`,
+          label: `# ${r.name}`,
+          sub: 'Campus Channel',
+          kind: 'channel',
+          onPick: () => onSelectRoom(r.id)
+        });
+      }
+    });
+
+    groupConversations.forEach((g) => {
+      if (!q || g.name.toLowerCase().includes(q)) {
+        items.push({
+          id: `grp-${g.id}`,
+          label: g.name,
+          sub: `Private Group · ${g.participants.length} members`,
+          kind: 'group',
+          onPick: () => onSelectGroupConversation?.(g)
+        });
+      }
+    });
+
+    directConversations.forEach((d) => {
+      if (!q || d.peer.displayName.toLowerCase().includes(q)) {
+        items.push({
+          id: `dm-${d.id}`,
+          label: d.peer.displayName,
+          sub: d.peer.status === 'online' ? 'Online · Direct Message' : 'Direct Message',
+          kind: 'dm',
+          onPick: () => onSelectDirectConversation(d)
+        });
+      }
+    });
+
+    return items.slice(0, 12);
+  }, [quickQuery, rooms, groupConversations, directConversations, onSelectRoom, onSelectGroupConversation, onSelectDirectConversation]);
+
+  const sharedAttachments = useMemo(
+    () => messages.filter((m) => Boolean(m.attachment)).slice(-8).reverse(),
+    [messages]
+  );
+
+  const activeConversationKey = activeGroup?.id || activeDirectConversationId || activeRoom.id;
+  const isCurrentPinned = Boolean(pinnedRoomIds?.has(activeConversationKey));
+  const isCurrentMuted = Boolean(mutedRoomIds?.has(activeConversationKey));
 
   return (
     <div className="pulse-app">
@@ -222,6 +321,96 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         isOpen={isSidebarOpenMobile}
         onClose={() => setIsSidebarOpenMobile(false)}
       />
+
+      {/* Desktop Slim Navigation Rail (Windows / >= 768px) */}
+      <nav className="nav-rail" aria-label="Workspace navigation">
+        <div className="nav-rail-top">
+          <button
+            type="button"
+            className="nav-rail-brand"
+            onClick={() => setIsDesktopSidebarOpen(!isDesktopSidebarOpen)}
+            title="Toggle JNUverse Sidebar"
+            aria-label="Toggle JNUverse Sidebar"
+          >
+            J
+          </button>
+          <div className="nav-rail-divider" />
+
+          <button
+            type="button"
+            className={`nav-rail-btn ${activeNavTab === 'chats' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveNavTab('chats');
+              if (!isDesktopSidebarOpen) setIsDesktopSidebarOpen(true);
+            }}
+            title="All Chats & DMs"
+          >
+            <MessageSquare size={20} />
+            <span>Chats</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-rail-btn ${activeNavTab === 'channels' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveNavTab('channels');
+              if (!isDesktopSidebarOpen) setIsDesktopSidebarOpen(true);
+            }}
+            title="Campus Channels"
+          >
+            <Hash size={20} />
+            <span>Channels</span>
+          </button>
+
+          {onOpenCallHistory && (
+            <button
+              type="button"
+              className="nav-rail-btn"
+              onClick={onOpenCallHistory}
+              title="Recent Calls"
+            >
+              <Phone size={20} />
+              <span>Calls</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="nav-rail-btn"
+            onClick={() => {
+              setQuickSwitcherOpen(true);
+              setQuickQuery('');
+              setQuickSelectedIndex(0);
+            }}
+            title="Quick Jump (Ctrl+K)"
+          >
+            <Search size={20} />
+            <span>Jump</span>
+          </button>
+        </div>
+
+        <div className="nav-rail-bottom">
+          <button
+            type="button"
+            className="nav-rail-btn"
+            onClick={onToggleTheme}
+            title={`Switch to ${preferences.theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+          >
+            {preferences.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+            <span>Theme</span>
+          </button>
+
+          <button
+            type="button"
+            className="nav-rail-btn"
+            onClick={currentUser && !currentUser.isAnonymous ? onOpenAccountModal : onOpenAuthModal}
+            title="Account & Profile"
+          >
+            <User size={20} />
+            <span>You</span>
+          </button>
+        </div>
+      </nav>
 
       {/* Channels Sidebar: Works seamlessly on both Desktop & Mobile */}
       <ChannelsSidebar
@@ -253,10 +442,46 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         isOpenMobile={isSidebarOpenMobile}
         isDesktopOpen={isDesktopSidebarOpen}
         onCloseSidebar={handleCloseSidebar}
+        activeNavTab={activeNavTab}
+        onChangeNavTab={setActiveNavTab}
+        onOpenCallHistory={onOpenCallHistory}
       />
 
       {/* Main Chat Area */}
-      <main className="chat-main">
+      <main
+        className="chat-main"
+        onDragEnter={(e) => {
+          if (e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+            setIsDraggingFile(true);
+          }
+        }}
+        onDragOver={(e) => {
+          if (e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) {
+            setIsDraggingFile(false);
+          }
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDraggingFile(false);
+          const droppedFile = e.dataTransfer?.files?.[0];
+          if (droppedFile) {
+            onStageFile(droppedFile);
+          }
+        }}
+      >
+        {isDraggingFile && (
+          <div className="drop-zone-overlay">
+            <UploadCloud size={36} style={{ color: 'var(--accent-primary)' }} />
+            <div style={{ fontSize: '15px', fontWeight: 700 }}>Drop file to attach</div>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>Images, PDFs, or documents</div>
+          </div>
+        )}
         {/* JNUverse Header */}
         <Header
           currentRoom={activeRoom}
@@ -276,6 +501,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           onToggleBlockUser={onToggleBlockUser}
           onReportUser={onReportUser}
           onOpenCallHistory={onOpenCallHistory}
+          onOpenQuickSwitcher={() => {
+            setQuickSwitcherOpen(true);
+            setQuickQuery('');
+            setQuickSelectedIndex(0);
+          }}
+          showInfoPane={showInfoPane}
+          onToggleInfoPane={() => setShowInfoPane((prev) => !prev)}
           notificationCenter={notificationCenter}
         />
 
@@ -404,6 +636,183 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           />
         )}
       </main>
+
+      {/* Collapsible Right Info Pane (Desktop >= 1024px) */}
+      {showInfoPane && (
+        <aside className="right-info-pane" aria-label="Conversation details">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              Conversation Info
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowInfoPane(false)}
+              aria-label="Close info pane"
+              style={{ border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex' }}
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="info-pane-card" style={{ textAlign: 'center', padding: '16px 12px' }}>
+            <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {activeGroup?.name || activeDirectUser?.displayName || `# ${activeRoom.name}`}
+            </div>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
+              {activeGroup
+                ? `${activeGroup.participants.length} members · Private Group`
+                : activeDirectUser
+                ? activeDirectUser.status === 'online' ? 'Online now' : 'Direct Message'
+                : `${onlineCount} scholars online`}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+            {onTogglePinChat && (
+              <button
+                type="button"
+                onClick={() => onTogglePinChat(activeConversationKey)}
+                className="info-pane-card"
+                style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: 'var(--text-primary)', fontSize: '12.5px', fontWeight: 600 }}
+              >
+                <Pin size={15} />
+                <span>{isCurrentPinned ? 'Unpin' : 'Pin'}</span>
+              </button>
+            )}
+            {onToggleMuteChat && (
+              <button
+                type="button"
+                onClick={() => onToggleMuteChat(activeConversationKey)}
+                className="info-pane-card"
+                style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: 'var(--text-primary)', fontSize: '12.5px', fontWeight: 600 }}
+              >
+                {isCurrentMuted ? <Bell size={15} /> : <BellOff size={15} />}
+                <span>{isCurrentMuted ? 'Unmute' : 'Mute'}</span>
+              </button>
+            )}
+            {activeDirectUser && onStartVoiceCall && (
+              <button
+                type="button"
+                onClick={() => onStartVoiceCall(activeDirectUser)}
+                className="info-pane-card"
+                style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: '#10b981', fontSize: '12.5px', fontWeight: 600 }}
+              >
+                <Phone size={15} />
+                <span>Audio</span>
+              </button>
+            )}
+            {activeDirectUser && onStartVideoCall && (
+              <button
+                type="button"
+                onClick={() => onStartVideoCall(activeDirectUser)}
+                className="info-pane-card"
+                style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: 'var(--accent-primary)', fontSize: '12.5px', fontWeight: 600 }}
+              >
+                <Video size={15} />
+                <span>Video</span>
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+              Recent Shared Files ({sharedAttachments.length})
+            </span>
+            {sharedAttachments.length === 0 ? (
+              <div className="info-pane-card" style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                No files shared in this view yet.
+              </div>
+            ) : (
+              sharedAttachments.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => m.attachment?.url && onImageClick(m.attachment.url, m.attachment.fileName)}
+                  className="info-pane-card"
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', textAlign: 'left', color: 'var(--text-primary)' }}
+                >
+                  <FileText size={16} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+                  <span style={{ fontSize: '12.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {m.attachment?.fileName || 'Attachment'}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </aside>
+      )}
+
+      {/* Ctrl+K Quick Switcher Modal */}
+      {quickSwitcherOpen && (
+        <div
+          className="quick-switcher-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setQuickSwitcherOpen(false);
+          }}
+        >
+          <div className="quick-switcher-modal" role="dialog" aria-label="Quick Switcher">
+            <div className="quick-switcher-input-row">
+              <Search size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+              <input
+                type="text"
+                autoFocus
+                value={quickQuery}
+                onChange={(e) => {
+                  setQuickQuery(e.target.value);
+                  setQuickSelectedIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setQuickSelectedIndex((i) => Math.min(i + 1, Math.max(quickSwitcherItems.length - 1, 0)));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setQuickSelectedIndex((i) => Math.max(i - 1, 0));
+                  } else if (e.key === 'Enter' && quickSwitcherItems[quickSelectedIndex]) {
+                    e.preventDefault();
+                    quickSwitcherItems[quickSelectedIndex].onPick();
+                    setQuickSwitcherOpen(false);
+                  }
+                }}
+                placeholder="Jump to channel, group, or person…"
+              />
+              <button
+                type="button"
+                onClick={() => setQuickSwitcherOpen(false)}
+                style={{ border: '1px solid var(--border-color)', background: 'var(--bg-tertiary)', color: 'var(--text-muted)', borderRadius: '8px', padding: '4px 8px', fontSize: '11.5px', cursor: 'pointer' }}
+              >
+                Esc
+              </button>
+            </div>
+            <div className="quick-switcher-list">
+              {quickSwitcherItems.length === 0 ? (
+                <div style={{ padding: '20px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
+                  No matching conversations
+                </div>
+              ) : (
+                quickSwitcherItems.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`quick-switcher-item ${idx === quickSelectedIndex ? 'selected' : ''}`}
+                    onClick={() => {
+                      item.onPick();
+                      setQuickSwitcherOpen(false);
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: '13.5px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {item.label}
+                      </div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{item.sub}</div>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Global Toast Alerts */}
       <ToastContainer toasts={toasts} onDismiss={onDismissToast} />

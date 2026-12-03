@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu, Hash, Moon, Sun, Users, Phone, Video, Clock, Ban, Flag } from 'lucide-react';
+import { Menu, ArrowLeft, Hash, Moon, Sun, Users, Phone, Video, Clock, Ban, Flag, Search, PanelRight } from 'lucide-react';
 import { ChatRoom, ChatUser, GroupConversation } from '../../types/chat.types';
 import { Avatar } from '../common/Avatar';
 
@@ -21,6 +21,9 @@ interface HeaderProps {
   onToggleBlockUser?: (peer: ChatUser) => void;
   onReportUser?: (peer: ChatUser) => void;
   onOpenCallHistory?: () => void;
+  onOpenQuickSwitcher?: () => void;
+  showInfoPane?: boolean;
+  onToggleInfoPane?: () => void;
   notificationCenter?: React.ReactNode;
 }
 
@@ -42,23 +45,34 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleBlockUser,
   onReportUser,
   onOpenCallHistory,
+  onOpenQuickSwitcher,
+  showInfoPane = false,
+  onToggleInfoPane,
   notificationCenter
 }) => {
   const isEmoji = currentRoom.icon && currentRoom.icon !== '#';
+  const [isMobileViewport, setIsMobileViewport] = React.useState(
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  React.useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   return (
     <header className="chat-header">
-      {/* Left: Hamburger Drawer Toggle + JNU Emblem + Channel Info */}
+      {/* Left: Back Button (Android) / Sidebar Toggle (Desktop) + Channel Info */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-        {/* Hamburger Menu Button (☰) to toggle left navigation drawer */}
         <button
           type="button"
           onClick={onToggleSidebar}
           className="header-action-btn header-btn-menu"
-          aria-label="Toggle navigation drawer"
-          title="Toggle Channels Menu (☰)"
+          aria-label={isMobileViewport ? 'Back to chats list' : 'Toggle navigation drawer'}
+          title={isMobileViewport ? 'Back to Chats' : 'Toggle Channels Menu'}
         >
-          <Menu size={24} />
+          {isMobileViewport ? <ArrowLeft size={22} /> : <Menu size={22} />}
         </button>
 
         {/* JNU Official Logo Thumbnail (hidden on narrow mobile to keep title readable) */}
@@ -248,6 +262,31 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label="Channel Info and Members"
           >
             <Users size={22} />
+          </button>
+        )}
+
+        {onOpenQuickSwitcher && (
+          <button
+            type="button"
+            onClick={onOpenQuickSwitcher}
+            className="header-action-btn"
+            title="Quick Jump (Ctrl+K)"
+            aria-label="Quick Jump (Ctrl+K)"
+          >
+            <Search size={20} />
+          </button>
+        )}
+
+        {onToggleInfoPane && (
+          <button
+            type="button"
+            onClick={onToggleInfoPane}
+            className="header-action-btn"
+            title="Toggle Conversation Info"
+            aria-label="Toggle Conversation Info"
+            style={{ color: showInfoPane ? 'var(--accent-primary)' : undefined }}
+          >
+            <PanelRight size={20} />
           </button>
         )}
 

@@ -9,9 +9,12 @@ import {
   MessageSquare,
   MessageSquarePlus,
   MoreVertical,
+  Phone,
   Pin,
   PinOff,
   Plus,
+  Search,
+  User,
   UserPlus,
   Users,
   X
@@ -50,6 +53,9 @@ interface ChannelsSidebarProps {
   isOpenMobile: boolean;
   isDesktopOpen: boolean;
   onCloseSidebar: () => void;
+  activeNavTab?: 'chats' | 'channels';
+  onChangeNavTab?: (tab: 'chats' | 'channels') => void;
+  onOpenCallHistory?: () => void;
 }
 
 export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
@@ -80,10 +86,41 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
   onDeclineChatRequest,
   isOpenMobile,
   isDesktopOpen,
-  onCloseSidebar
+  onCloseSidebar,
+  activeNavTab = 'chats',
+  onChangeNavTab,
+  onOpenCallHistory
 }) => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'unread' | 'channels' | 'groups'>('all');
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const effectiveFilter = activeNavTab === 'channels' && activeFilter === 'all' ? 'channels' : activeFilter;
+
+  const filteredRooms = rooms.filter((r) => {
+    if (effectiveFilter === 'groups') return false;
+    if (effectiveFilter === 'unread' && (unreadCounts[r.id] || 0) === 0) return false;
+    if (normalizedQuery && !r.name.toLowerCase().includes(normalizedQuery)) return false;
+    return true;
+  });
+
+  const filteredGroups = groupConversations.filter((g) => {
+    if (archivedRoomIds.has(g.id)) return false;
+    if (effectiveFilter === 'channels') return false;
+    if (effectiveFilter === 'unread' && !unreadDirectConversationIds.has(g.id)) return false;
+    if (normalizedQuery && !g.name.toLowerCase().includes(normalizedQuery)) return false;
+    return true;
+  });
+
+  const filteredDirects = directConversations.filter((c) => {
+    if (archivedRoomIds.has(c.id)) return false;
+    if (effectiveFilter === 'channels' || effectiveFilter === 'groups') return false;
+    if (effectiveFilter === 'unread' && !unreadDirectConversationIds.has(c.id)) return false;
+    if (normalizedQuery && !c.peer.displayName.toLowerCase().includes(normalizedQuery)) return false;
+    return true;
+  });
   const handleSelect = (roomId: string) => {
     onSelectRoom(roomId);
     if (isOpenMobile) {
@@ -240,6 +277,48 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
         </div>
       </div>
 
+      {/* Material You Pill Search & Filter Chips */}
+      <div className="sidebar-search-wrap">
+        <div className="sidebar-search-pill">
+          <Search size={15} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search chats & channels…"
+            aria-label="Search chats and channels"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              style={{ border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: 0 }}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="sidebar-filter-chips" role="tablist" aria-label="Filter conversations">
+          {(['all', 'unread', 'channels', 'groups'] as const).map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              role="tab"
+              aria-selected={effectiveFilter === chip}
+              className={`filter-chip ${effectiveFilter === chip ? 'active' : ''}`}
+              onClick={() => {
+                setActiveFilter(chip);
+                if (chip === 'channels' && onChangeNavTab) onChangeNavTab('channels');
+                if (chip === 'all' && onChangeNavTab) onChangeNavTab('chats');
+              }}
+            >
+              {chip === 'all' ? 'All' : chip === 'unread' ? 'Unread' : chip === 'channels' ? 'Channels' : 'Groups'}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Channels Section */}
       <div
         style={{
@@ -268,7 +347,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
           <span>CAMPUS CHANNELS</span>
         </div>
 
-        {rooms.map((room) => (
+        {filteredRooms.map((room) => (
           <ChannelItem
             key={room.id}
             room={room}
@@ -318,8 +397,8 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
               )}
             </div>
 
-            {groupConversations.filter((g) => !archivedRoomIds.has(g.id)).length === 0 ? (
-              onOpenCreateGroup && (
+            {filteredGroups.length === 0 ? (
+              onOpenCreateGroup && !normalizedQuery && effectiveFilter !== 'channels' && (
                 <button
                   type="button"
                   onClick={handleOpenCreateGroup}
@@ -330,8 +409,7 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
               )
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {[...groupConversations]
-                  .filter((g) => !archivedRoomIds.has(g.id))
+                {[...filteredGroups]
                   .sort((a, b) => Number(pinnedRoomIds.has(b.id)) - Number(pinnedRoomIds.has(a.id)))
                   .map((group) => {
                     const isActive = group.id === activeDirectConversationId;
@@ -529,18 +607,19 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
               </button>
             </div>
 
-            {directConversations.filter((c) => !archivedRoomIds.has(c.id)).length === 0 ? (
-              <button
-                type="button"
-                onClick={handleOpenNewDM}
-                style={{ width: '100%', minHeight: '44px', padding: '12px 14px', border: 0, borderRadius: '12px', background: 'transparent', color: 'var(--text-muted)', fontSize: '13.5px', textAlign: 'left', cursor: 'pointer' }}
-              >
-                Start a private conversation
-              </button>
+            {filteredDirects.length === 0 ? (
+              !normalizedQuery && effectiveFilter === 'all' && (
+                <button
+                  type="button"
+                  onClick={handleOpenNewDM}
+                  style={{ width: '100%', minHeight: '44px', padding: '12px 14px', border: 0, borderRadius: '12px', background: 'transparent', color: 'var(--text-muted)', fontSize: '13.5px', textAlign: 'left', cursor: 'pointer' }}
+                >
+                  Start a private conversation
+                </button>
+              )
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {[...directConversations]
-                  .filter((c) => !archivedRoomIds.has(c.id))
+                {[...filteredDirects]
                   .sort((a, b) => Number(pinnedRoomIds.has(b.id)) - Number(pinnedRoomIds.has(a.id)))
                   .map((conversation) => {
                   const isActive = conversation.id === activeDirectConversationId;
@@ -701,6 +780,61 @@ export const ChannelsSidebar: React.FC<ChannelsSidebarProps> = ({
         onOpenAccountModal={handleOpenAccount}
         onOpenAuthModal={handleOpenAuth}
       />
+
+      {/* Android Material You Bottom Navigation Bar */}
+      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+        <button
+          type="button"
+          className={`mobile-bottom-tab ${activeNavTab === 'chats' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveFilter('all');
+            if (onChangeNavTab) onChangeNavTab('chats');
+          }}
+        >
+          <span className="mobile-bottom-tab-pill">
+            <MessageSquare size={18} />
+          </span>
+          <span>Chats</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-bottom-tab ${activeNavTab === 'channels' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveFilter('channels');
+            if (onChangeNavTab) onChangeNavTab('channels');
+          }}
+        >
+          <span className="mobile-bottom-tab-pill">
+            <Users size={18} />
+          </span>
+          <span>Channels</span>
+        </button>
+
+        <button
+          type="button"
+          className="mobile-bottom-tab"
+          onClick={() => {
+            if (onOpenCallHistory) onOpenCallHistory();
+          }}
+        >
+          <span className="mobile-bottom-tab-pill">
+            <Phone size={18} />
+          </span>
+          <span>Calls</span>
+        </button>
+
+        <button
+          type="button"
+          className="mobile-bottom-tab"
+          onClick={currentUser && !currentUser.isAnonymous ? handleOpenAccount : handleOpenAuth}
+        >
+          <span className="mobile-bottom-tab-pill">
+            <User size={18} />
+          </span>
+          <span>You</span>
+        </button>
+      </nav>
     </aside>
   );
 };
